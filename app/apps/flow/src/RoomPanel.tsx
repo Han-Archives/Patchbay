@@ -312,7 +312,7 @@ type RoomRow = RoomSummary & { running?: boolean };
  */
 const lastRoomKey = (project: string) => `patchbay.room.${project}`;
 
-function lastRoom(project: string): string | null {
+export function lastRoom(project: string): string | null {
   try {
     return window.localStorage.getItem(lastRoomKey(project));
   } catch {

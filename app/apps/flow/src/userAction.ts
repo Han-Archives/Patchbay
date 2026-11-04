@@ -33,10 +33,15 @@ function todoAction(alias: string, todo: ActionTodo): UserAction {
   };
 }
 
-/** 사람의 승인·오류 확인 → 평가 채점 → 답 확인·다음 할일 → 현재 단계. 작업 중인 일은 고르지 않는다. */
-export function nextUserAction(alias: string, todos: ActionTodo[], evals: EvalsReviewResponse, stages: StageState[], hasPrd: boolean): UserAction | null {
+/**
+ * 사람의 승인·오류 확인 → 평가 채점 → 답 확인·다음 할일 → 현재 단계. 작업 중인 일은 고르지 않는다.
+ * 같은 차례면 대화창에 열린 방(`openRoom`)의 일이 먼저고, 다른 방의 밀린 「답 확인」으로는 옮기지 않는다.
+ */
+export function nextUserAction(alias: string, todos: ActionTodo[], evals: EvalsReviewResponse, stages: StageState[], hasPrd: boolean, openRoom?: string): UserAction | null {
   const active = todos.filter(t => !t.done && !t.inactive && !t.deletedAt && !t.running);
-  const decision = active.find(t => t.turn && t.turn !== "답 확인");
+  const here = (t: ActionTodo) => !!openRoom && t.roomId === openRoom;
+  const decisions = active.filter(t => t.turn && t.turn !== "답 확인");
+  const decision = decisions.find(here) ?? decisions[0];
   if (decision) return todoAction(alias, decision);
   const tested = ["design", "build", "test"].every(id => stages.some(s => s.id === id && s.tone === "done"));
   if (tested && evals.alias === alias && evals.status === "ok") {
@@ -49,20 +54,27 @@ export function nextUserAction(alias: string, todos: ActionTodo[], evals: EvalsR
       target: { kind: "evals", version: evals.irVersion },
     };
   }
-  const todo = active.find(t => t.turn) ?? active[0];
-  if (todo) return todoAction(alias, todo);
+  const todo = active.find(t => here(t) && t.turn) ?? active.find(here) ?? (openRoom ? active.find(t => !t.turn) : active.find(t => t.turn) ?? active[0]);
+  if (todo) return (todo.source === "stage" ? stageAction(alias, stages, hasPrd) : null) ?? todoAction(alias, todo);
+  if (active.length) return null;
   // 미완료 할일이 실행 중이면 완료를 기다린다. 같은 일을 다시 요청하도록 유도하지 않는다.
   if (todos.some(t => !t.done && !t.inactive && !t.deletedAt && t.running)) return null;
+  return stageAction(alias, stages, hasPrd);
+}
+
+/** 단계의 일은 대화가 아니라 그 일을 하는 화면에서 끝난다. */
+function stageAction(alias: string, stages: StageState[], hasPrd: boolean): UserAction | null {
   const stage = stages.find(s => ["design", "build", "test"].includes(s.id) && s.tone !== "done");
   if (!stage || stage.tone === "locked") return null;
   const place = stage.id as "design" | "build" | "test";
+  const review = hasPrd || stage.status.includes("채택 대기");
   return {
-    alias, title: place === "design" ? hasPrd ? "설계 초안 검토" : "설계 상담 시작" : place === "build" ? "구현 상태 확인" : "테스트 결과 확인",
+    alias, title: place === "design" ? review ? "설계 초안 검토" : "설계 상담 시작" : place === "build" ? "구현 상태 확인" : "테스트 결과 확인",
     reason: stage.next,
-    steps: place === "design" ? hasPrd
-      ? ["PRD의 확인 전인 절을 읽고 「맞아요」 또는 「고쳐 주세요」를 골라 주세요.", "모든 절의 확인과 검사가 끝나면 「채택」을 눌러 주세요."]
+    steps: place === "design" ? review
+      ? ["설계 화면의 「PRD 검토」 탭을 열었습니다. 확인 전인 절을 읽고 「맞아요」 또는 「고쳐 주세요」를 골라 주세요.", "모든 절의 확인과 검사가 끝나면 화면 위쪽의 「채택」을 눌러 주세요."]
       : ["설계 상담 입력창에 만들려는 것과 원하는 결과를 적어 주세요.", "상담에서 묻는 질문에 답하며 요구사항을 채워 주세요."]
       : [stage.next, "화면에 표시된 상태와 결과를 확인하고, 필요한 작업은 대화창에서 요청해 주세요."],
-    target: { kind: "stage", place, ...(place === "design" ? { designTab: hasPrd ? "prd" as const : "consult" as const } : {}) },
+    target: { kind: "stage", place, ...(place === "design" ? { designTab: review ? "prd" as const : "consult" as const } : {}) },
   };
 }

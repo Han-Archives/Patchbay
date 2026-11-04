@@ -8103,10 +8103,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .eval-review-legend i { width: 9px; height: 9px; border-radius: 3px; background: var(--fill); border: 1px solid var(--stroke); }
 .eval-review-recorded { margin-left: auto; }
 .eval-review-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.eval-review-tools label.flow-btn { cursor: pointer; }
 .eval-review-only { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; margin-left: auto; }
-.eval-review-paste { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-.eval-review-paste textarea { width: 100%; min-height: 120px; font: 12px/1.4 ui-monospace, monospace; padding: 8px; border: 1px solid var(--stroke); border-radius: 8px; background: var(--surface-pure); color: var(--text); }
 .eval-review-notice { margin: 0; font-size: 13px; color: var(--complete); }
 .eval-review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .eval-review-list li { padding: 9px 12px; border: 1px solid var(--stroke); border-left: 4px solid var(--stroke); border-radius: 8px; background: var(--chrome); }
@@ -8125,9 +8122,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .eval-review-score [role="radio"][aria-checked="true"].is-fail { background: var(--bad); color: var(--on-solid); }
 .eval-review-score [role="radio"][aria-checked="true"].is-skip { background: var(--warn); color: var(--on-solid); }
 .eval-review-score input[type="text"] { flex: 1; min-width: 160px; font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--stroke); border-radius: 8px; background: var(--surface-pure); color: var(--text); }
-.eval-review-foot { position: sticky; bottom: -18px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--stroke); }
-.eval-review-foot label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 220px; font-size: 13px; color: var(--muted); }
-.eval-review-foot input { flex: 1; font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--stroke); border-radius: 8px; background: var(--surface-pure); color: var(--text); }
+.eval-review-foot { position: sticky; bottom: -18px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: flex-end; padding: 10px 0; background: var(--bg); border-top: 1px solid var(--stroke); }
 .eval-review-evidence { margin: 2px 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--elevated); font-size: 13px; }
 .eval-review-evidence dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 0; }
 .eval-review-evidence dt { color: var(--muted); font-size: 12px; }

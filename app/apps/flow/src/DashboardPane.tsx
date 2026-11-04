@@ -13,6 +13,7 @@ import { parseOverview, type OverviewDoc } from "./overviewContract.js";
 import { ProjectCycleFlow, cycleCurrent, cycleState, markSteps, type CycleStep, type SubStep } from "./ProjectCycleFlow.js";
 import { CycleTaskTable } from "./CycleTaskTable.js";
 import { EvalReviewPanel } from "./EvalReviewPanel.js";
+import { lastRoom } from "./RoomPanel.js";
 import { nextUserAction, type ActionRequest, type ActionTodo } from "./userAction.js";
 import type { EvalsReviewResponse } from "./evalsContract.js";
 
@@ -104,7 +105,7 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
       }
       const [todoBody, evalBody] = await Promise.all([get<{ todos: ActionTodo[] }>("/api/todos"), get<EvalsReviewResponse>("/api/evals")]);
       if (controller.signal.aborted) return;
-      const action = nextUserAction(project, todoBody.todos, evalBody, workspace?.stages ?? [], !!prd?.length);
+      const action = nextUserAction(project, todoBody.todos, evalBody, workspace?.stages ?? [], !!prd?.length, lastRoom(project) || rooms[0]?.id);
       await onContinue(action ? { kind: "action", action, label: "이어하기", title: action.title } : resume);
     } catch (reason) {
       if (!controller.signal.aborted) setError(`이어갈 일을 확인하지 못했습니다. ${reason instanceof Error ? reason.message : String(reason)} 다시 눌러 주세요.`);
@@ -255,7 +256,7 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
       <div className="main-actions">
         <nav className="main-switch" aria-label="메인 화면"><button type="button" aria-pressed={mainView === "overview"} onClick={() => chooseMain("overview")}>개요</button><button type="button" aria-pressed={mainView === "dashboard"} onClick={() => chooseMain("dashboard")}>대시보드</button></nav>
         <button type="button" className="main-icon-button" aria-label="새로고침" onClick={() => setTick(value => value + 1)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6.5 6.5 0 1 0 .2 5.4M16 3v4h-4" /></svg></button>
-        <div className="main-continue"><button type="button" className="main-primary" title="지금 해야 할 일을 확인하고 해당 화면에서 이어하기" aria-label="지금 할 일 이어하기" disabled={continuing || (!lastWork && !roomsReady)} onClick={() => void resumeNow()}>{continuing ? "확인 중…" : resume.label}</button></div>
+        <div className="main-continue"><button type="button" className="main-primary" title="지금 해야 할 일을 확인하고 해당 화면에서 이어하기" aria-label="지금 할 일 이어하기" disabled={continuing || !roomsReady} onClick={() => void resumeNow()}>{continuing ? "확인 중…" : resume.label}</button></div>
       </div>
     </header>
     {error ? <p className="flow-error">{error}</p> : null}

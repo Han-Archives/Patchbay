@@ -68,18 +68,6 @@ describe("Review 화면 평가 결과 받기", () => {
   });
 });
 
-describe("draftFromJson", () => {
-  it("채점 화면이 내려 준 JSON을 건마다 채우고, 다른 판이면 거절한다", async () => {
-    const { draftFromJson } = await import("./EvalReviewPanel.js");
-    const text = JSON.stringify(run(3));
-    const ok = draftFromJson(text, 3);
-    expect(ok.ok && ok.draft).toEqual({ E1: { status: "pass" }, E2: { status: "fail", note: "다시 정하지 않음" } });
-    const wrong = draftFromJson(text, 4);
-    expect(!wrong.ok && wrong.error).toContain("v3");
-    expect(draftFromJson("{", 3).ok).toBe(false);
-  });
-});
-
 describe("평가 근거 보이기", () => {
   it("근거를 평가 옆에 싣고, 첨부는 적힌 이름만 내준다", async () => {
     const home = await adopted();

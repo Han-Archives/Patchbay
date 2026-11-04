@@ -43,4 +43,23 @@ describe("이어하기의 지금 할 일", () => {
     const design: StageState[] = [{ id: "design", tone: "now", status: "설계 중", next: "초안 확인" }];
     for (const hasPrd of [true, false]) expect(nextUserAction("demo", [], { status: "no-design", alias: "demo" }, design, hasPrd)?.target).toEqual({ kind: "stage", place: "design", designTab: hasPrd ? "prd" : "consult" });
   });
+
+  it("대화창에 열린 방의 일을 다른 방의 밀린 답 확인보다 먼저 고른다", () => {
+    const old = todo({ id: "old", roomId: "past", turn: "답 확인" }), open = todo({ id: "open", roomId: "now" });
+    expect(nextUserAction("demo", [old, open], evals, [], false, "now")?.target).toMatchObject({ kind: "todo", id: "open", roomId: "now" });
+    expect(nextUserAction("demo", [old, open], evals, [], false)?.target).toMatchObject({ id: "old" });
+  });
+  it("열린 방에 일이 없으면 밀린 답 확인으로 옮기지 않고, 승인은 다른 방이어도 먼저 알린다", () => {
+    const old = todo({ id: "old", roomId: "past", turn: "답 확인" });
+    expect(nextUserAction("demo", [old], evals, [], false, "now")).toBeNull();
+    expect(nextUserAction("demo", [old, todo({ id: "next", roomId: undefined })], evals, [], false, "now")?.target).toMatchObject({ id: "next" });
+    expect(nextUserAction("demo", [old, todo({ id: "ok", roomId: "past2", turn: "실행 승인" })], evals, [], false, "now")?.target).toMatchObject({ id: "ok" });
+  });
+
+  it("단계에서 나온 할일은 대화가 아니라 그 일을 하는 화면으로 보낸다", () => {
+    const waiting: StageState[] = stages.map(s => s.id === "design" ? { ...s, tone: "now", status: "검사 43 / 43 통과 · 채택 대기", next: "최종 검사를 확인하고 채택한다" } : { ...s, tone: "locked" });
+    const row = todo({ id: "auto", roomId: "now", source: "stage", title: "최종 검사를 확인하고 채택한다" });
+    expect(nextUserAction("demo", [row], { status: "no-design", alias: "demo" }, waiting, false, "now")?.target).toEqual({ kind: "stage", place: "design", designTab: "prd" });
+    expect(nextUserAction("demo", [row], { status: "no-design", alias: "demo" }, stages, true, "now")?.target).toMatchObject({ kind: "todo", id: "auto" });
+  });
 });

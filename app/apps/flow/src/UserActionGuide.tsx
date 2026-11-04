@@ -10,7 +10,7 @@ export function useStageActionCue(request: ActionRequest | undefined, place: Wor
     const root = document.querySelector(".pane");
     if (!root) return;
     const selectors = target.place === "design"
-      ? target.designTab === "prd" ? [".prd-sec:not(.is-ok) .prd-actions", ".prd-head button:not(:disabled)"] : [".consult textarea:not(:disabled)", "textarea:not(:disabled)"]
+      ? target.designTab === "prd" ? [".prd-sec:not(.is-ok) .prd-actions", ".prd-head .primary:not(:disabled)", ".prd-head button:not(:disabled)"] : [".consult textarea:not(:disabled)", "textarea:not(:disabled)"]
       : [".ex-req.is-proposed .ex-req-head", ".bd-act button:not(:disabled)", ".use-pane button:not(:disabled)"];
     let marked: Element | null = null;
     function update() {

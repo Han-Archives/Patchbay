@@ -70,6 +70,9 @@ import {
   listProjectSkills,
   readRoom,
   type TodoPreparation,
+  collectLogEvents,
+  readLogConfig,
+  zonedParts,
 } from "@patchbay/core";
 import {
   SSE_KEEPALIVE_COMMENT,
@@ -1177,12 +1180,22 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
     const alias = c.req.query("alias") ?? "";
     if (!(await readStudio(options.studioHome)).projects.some(p => p.alias === alias)) return c.json({ error: "등록된 프로젝트가 아닙니다." }, 404);
     try {
-      const [manual, progress] = await Promise.all([readDashboardHistory(options.studioHome, alias), readProgress(options.studioHome, alias)]);
+      const month = c.req.query("month") ?? "";
+      if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return c.json({ error: "기록 월 형식이 맞지 않습니다." }, 400);
+      const config = await readLogConfig(options.studioHome, alias);
+      const shown = month || zonedParts(new Date(), config.tz)!.date.slice(0, 7);
+      const [manual, progress, activity] = await Promise.all([
+        readDashboardHistory(options.studioHome, alias), readProgress(options.studioHome, alias),
+        collectLogEvents(options.studioHome, alias, `${shown}-01`, `${shown}-31`, config, new Date(), { commits: false }),
+      ]);
       const rows = [...(progress.current ? [progress.current] : []), ...progress.history];
       return c.json({ entries: [
         ...manual.map(entry => ({ ...entry, tags: historyDomainTags(entry), source: "manual" })),
         ...rows.map((entry, index) => ({ id: `progress:${entry.timestamp}:${index}`, timestamp: entry.timestamp,
           tags: historyDomainTags(entry), content: entry.summary, asked: entry.asked, did: entry.did, source: "progress" })),
+        // 진행 보고를 남기지 않은 대화 · 할일도 그 프로젝트의 History에 보인다 (사용자 결정 2026-11-04).
+        ...activity.events.filter(e => e.kind === "대화" || e.kind === "할일").map(e => ({ id: `activity:${e.id}`, date: e.date, timestamp: e.at,
+          tags: historyDomainTags({ content: e.title }), content: `${e.kind === "대화" ? "대화" : `할일 ${e.change}`} · ${e.title}`, source: "activity" })),
       ] });
     } catch (e) { return c.json({ error: (e as Error).message }, 500); }
   });

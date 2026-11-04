@@ -31,9 +31,10 @@ describe("dashboard resume navigation", () => {
     values.set(lastWorkKey("a"), '{"version":1,"alias":"a","place":"log","logDate":"2026-02-30"}');
     expect(readLastWork("a", storage)).toBeNull();
   });
-  it("derives label, destination and title from the same resolver and prioritizes work over chat", () => {
+  it("derives label, destination and title from the same resolver and prioritizes an open chat over the last screen", () => {
     const saved = workLocation("a", "docs")!;
-    for (const hasRooms of [false, true]) expect(resolveResume("a", saved, hasRooms)).toMatchObject({ kind: "place", label: "이어하기", title: "최근 작업 화면 · RAG", location: saved });
+    expect(resolveResume("a", saved, false)).toMatchObject({ kind: "place", label: "이어하기", title: "최근 작업 화면 · RAG", location: saved });
+    expect(resolveResume("a", saved, true)).toEqual({ kind: "chat", label: "이어하기", title: "현재 프로젝트의 대화 이어하기" });
     expect(resolveResume("b", saved, true)).toEqual({ kind: "chat", label: "이어하기", title: "현재 프로젝트의 대화 이어하기" });
     expect(resolveResume("a", null, false)).toEqual({ kind: "start", label: "시작하기", title: "현재 프로젝트의 대화 시작하기" });
   });

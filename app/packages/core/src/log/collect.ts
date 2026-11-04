@@ -67,7 +67,7 @@ function clip(text: string, max: number): string {
 }
 
 /** [from, to] 날짜 안의 사건을 원문에서 모은다. 날짜는 설정 시간대 기준. 규칙으로만 — LLM 없음. */
-export async function collectLogEvents(studioHome: string, alias: string, from: string, to: string, config: LogConfig, now = new Date()): Promise<Collected> {
+export async function collectLogEvents(studioHome: string, alias: string, from: string, to: string, config: LogConfig, now = new Date(), options: { commits?: boolean } = {}): Promise<Collected> {
   const tz = config.tz;
   const tagger = makeTagger(config);
   const inRange = (date: string) => date >= from && date <= to;
@@ -192,7 +192,8 @@ export async function collectLogEvents(studioHome: string, alias: string, from: 
   // git 커밋 — 등록부 path 의 레포. 커밋 시각(작성 시각) 기준.
   const project = (await readStudio(studioHome)).projects.find((row) => row.alias === alias);
   let workTree: number | null = null;
-  if (!project?.path) sources.push({ name: "git 커밋", state: "unavailable", count: 0, note: "등록된 경로 없음" });
+  if (options.commits === false) { /* History는 15초마다 읽는다. git은 Log 정리 때만 부른다. */ }
+  else if (!project?.path) sources.push({ name: "git 커밋", state: "unavailable", count: 0, note: "등록된 경로 없음" });
   else {
     try {
       const { stdout } = await run("git", ["-C", project.path, "log", `--since=${addDays(from, -1)}T00:00:00Z`, `--until=${addDays(to, 2)}T00:00:00Z`, "--date=iso-strict", "--pretty=format:%x1e%H%x1f%aI%x1f%s", "--name-only", "--no-renames"], { maxBuffer: 32 * 1024 * 1024 });

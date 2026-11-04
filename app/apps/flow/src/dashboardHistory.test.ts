@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { appendDashboardHistory, dashboardHistoryInputSchema, readDashboardHistory, registerProject, writeProgressEntry } from "@patchbay/core";
+import { appendDashboardHistory, dashboardHistoryInputSchema, readDashboardHistory, registerProject, writeProgressEntry, writeTodos } from "@patchbay/core";
 import { historyDomainTags, historyMonthCells, historyRowDate, localHistoryDate, shiftHistoryMonth, type HistoryRow } from "./historyContract.js";
 import { createFlowApp } from "./server.js";
 async function setup() {
@@ -52,6 +52,20 @@ describe("History와 월별 캘린더", () => {
       expect(body.entries.find(e => e.source === "progress")).toMatchObject({ content: "기존 진행", tags: ["프로젝트"], did: "수정한 내용" });
       expect(body.entries.find(e => e.source === "manual")).toMatchObject({ date: input.date, tags: input.tags, content: input.content });
       expect((await app.request("/api/dashboard/history?alias=missing", { headers: { authorization: "Bearer read" } })).status).toBe(404);
+    } finally { await app.close(); }
+  });
+  it("진행 보고가 없는 달도 그 프로젝트의 대화 · 할일을 보이고 다른 프로젝트 기록은 섞지 않는다", async () => {
+    const home = await setup(); await registerProject(home, { alias: "other", kind: "local_repo", path: home });
+    const at = "2026-11-03T05:00:00.000Z", row = (id: string, title: string) => ({ id, title, at, done: true, completedAt: at });
+    await writeTodos(home, "demo", [row("a", "데모 일")]); await writeTodos(home, "other", [row("b", "다른 일")]);
+    const app = createFlowApp({ studioHome: home });
+    const read = async (query: string) => (await (await app.request(`/api/dashboard/history?${query}`)).json() as { entries: HistoryRow[] }).entries;
+    try {
+      const rows = await read("alias=demo&month=2026-11");
+      expect(rows.filter(e => e.source === "activity").map(e => e.content)).toEqual(expect.arrayContaining(["할일 완료 · 데모 일"]));
+      expect(rows.some(e => e.content.includes("다른 일"))).toBe(false);
+      expect((await read("alias=demo&month=2026-10")).some(e => e.source === "activity")).toBe(false);
+      expect((await app.request("/api/dashboard/history?alias=demo&month=2026-13")).status).toBe(400);
     } finally { await app.close(); }
   });
 });

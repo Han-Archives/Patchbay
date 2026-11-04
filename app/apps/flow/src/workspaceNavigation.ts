@@ -41,12 +41,12 @@ export type ResumeAction =
   | { kind: "place"; location: WorkLocation; label: "이어하기"; title: string }
   | { kind: "chat"; label: "이어하기"; title: string }
   | { kind: "start"; label: "시작하기"; title: string };
-/** One decision supplies both the button's label and its actual action. */
+/** One decision supplies both the button's label and its actual action. An open chat outranks the last screen. */
 export function resolveResume(alias: string, saved: WorkLocation | null, hasRooms: boolean): ResumeAction {
+  if (hasRooms) return { kind: "chat", label: "이어하기", title: "현재 프로젝트의 대화 이어하기" };
   if (saved?.alias === alias && isWorkPlace(saved.place)) return { kind: "place", location: saved, label: "이어하기",
     title: "최근 작업 화면 · " + WORK_PLACES[saved.place] + (saved.logDate ? " · " + saved.logDate : "") };
-  return hasRooms ? { kind: "chat", label: "이어하기", title: "현재 프로젝트의 대화 이어하기" }
-    : { kind: "start", label: "시작하기", title: "현재 프로젝트의 대화 시작하기" };
+  return { kind: "start", label: "시작하기", title: "현재 프로젝트의 대화 시작하기" };
 }
 export function readRoomLink(hash: string): { alias: string; id: string } | null {
   const match = /^#room\/([^/]+)\/([^/]+)$/.exec(hash);

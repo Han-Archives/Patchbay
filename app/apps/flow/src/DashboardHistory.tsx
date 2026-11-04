@@ -15,7 +15,7 @@ export function DashboardHistory({ project, revision }: { project: string; revis
     const controller = new AbortController();
     async function load() {
       try {
-        const res = await fetch(`/api/dashboard/history?alias=${encodeURIComponent(project)}`, { signal: controller.signal });
+        const res = await fetch(`/api/dashboard/history?alias=${encodeURIComponent(project)}&month=${month}`, { signal: controller.signal });
         const body = await res.json() as { entries?: HistoryRow[]; error?: string };
         if (!res.ok || !body.entries) throw new Error(body.error ?? "History를 불러오지 못했습니다.");
         if (!controller.signal.aborted) { setEntries(body.entries); setError(""); setLoading(false); }
@@ -23,7 +23,7 @@ export function DashboardHistory({ project, revision }: { project: string; revis
     }
     void load(); const timer = setInterval(() => { if (!document.hidden) void load(); }, 15000);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [project, revision]);
+  }, [project, revision, month]);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
