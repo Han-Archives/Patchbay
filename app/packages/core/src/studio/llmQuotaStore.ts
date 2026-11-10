@@ -21,7 +21,7 @@ import { currentConsultMeta, listArchivedConsults, listConsults, readConsult } f
 
 export const LLM_QUOTA_FILE_NAME = "llm-quota.json";
 
-export const LLM_QUOTA_PROVIDERS = ["claude-code", "codex"] as const;
+export const LLM_QUOTA_PROVIDERS = ["claude-code", "codex", "gemini"] as const;
 export type LlmQuotaProvider = (typeof LLM_QUOTA_PROVIDERS)[number];
 
 export const LLM_QUOTA_PRESETS = ["pro", "max5x", "max20x", "custom"] as const;
@@ -49,11 +49,13 @@ export const llmQuotaConfigSchema = z.object({
   caps: z.object({
     "claude-code": providerCapSchema,
     codex: providerCapSchema,
+    gemini: providerCapSchema.default({ sessionTokens: 200_000, weeklyTokens: 1_500_000 }),
   }),
   exhausted: z
     .object({
       "claude-code": providerExhaustedSchema.optional(),
       codex: providerExhaustedSchema.optional(),
+      gemini: providerExhaustedSchema.optional(),
     })
     .default({}),
 });
@@ -63,23 +65,27 @@ export const PRESET_CAPS: Record<Exclude<LlmQuotaPreset, "custom">, Record<LlmQu
   pro: {
     "claude-code": { sessionTokens: 45_000, weeklyTokens: 450_000 },
     codex: { sessionTokens: 60_000, weeklyTokens: 500_000 },
+    gemini: { sessionTokens: 50_000, weeklyTokens: 500_000 },
   },
   max5x: {
     "claude-code": { sessionTokens: 220_000, weeklyTokens: 2_000_000 },
     codex: { sessionTokens: 150_000, weeklyTokens: 1_000_000 },
+    gemini: { sessionTokens: 200_000, weeklyTokens: 1_500_000 },
   },
   max20x: {
     "claude-code": { sessionTokens: 880_000, weeklyTokens: 8_000_000 },
     codex: { sessionTokens: 600_000, weeklyTokens: 4_000_000 },
+    gemini: { sessionTokens: 800_000, weeklyTokens: 6_000_000 },
   },
 };
 
 export const PROVIDER_META: Record<
   LlmQuotaProvider,
-  { code: "CL" | "CX"; label: string; sub: string }
+  { code: "CL" | "CX" | "GE"; label: string; sub: string }
 > = {
   "claude-code": { code: "CL", label: "Claude Code", sub: "claude · opus / sonnet" },
-  codex: { code: "CX", label: "Codex CLI", sub: "codex · gpt-5.4 / o3" },
+  codex: { code: "CX", label: "Codex CLI", sub: "codex · GPT-6 계열" },
+  gemini: { code: "GE", label: "Gemini CLI", sub: "gemini · 2.5 pro / 3.5 flash" },
 };
 
 export function defaultLlmQuotaConfig(): LlmQuotaConfig {
@@ -88,6 +94,7 @@ export function defaultLlmQuotaConfig(): LlmQuotaConfig {
     caps: {
       "claude-code": { ...PRESET_CAPS.max5x["claude-code"] },
       codex: { ...PRESET_CAPS.max5x.codex },
+      gemini: { ...PRESET_CAPS.max5x.gemini },
     },
     exhausted: {},
   };
@@ -201,7 +208,7 @@ export function detectQuotaLimitError(raw: string): { isLimit: boolean; resetHin
   if (!text) return { isLimit: false };
   const lower = text.toLowerCase();
   const isLimit =
-    /usage limit|rate limit|session limit|weekly limit|hit your .*limit|429|limit (has been )?reached|quota exceeded|too many requests/.test(
+    /usage limit|rate limit|session limit|weekly limit|hit your .*limit|429|limit (has been )?reached|quota exceeded|exhausted your .*quota|too many requests/.test(
       lower,
     );
   if (!isLimit) return { isLimit: false };
@@ -242,7 +249,7 @@ export interface QuotaObservation {
 
 export interface LlmProviderHealth {
   provider: LlmQuotaProvider;
-  code: "CL" | "CX";
+  code: "CL" | "CX" | "GE";
   label: string;
   sub: string;
   /** 사용률 창이 일부 누락됐거나 오래돼 전체 잔여량을 확인할 수 없다. */
@@ -285,8 +292,8 @@ export interface LlmQuotaSnapshot {
 }
 
 function toneOfPct(pct: number): "ok" | "warn" | "bad" {
-  if (pct <= 0) return "bad";
-  if (pct <= 30) return "warn";
+  if (pct <= 35) return "bad";
+  if (pct < 75) return "warn";
   return "ok";
 }
 
@@ -598,7 +605,7 @@ async function collectUsageSamples(
         const atMs = Date.parse(msg.at);
         if (!Number.isFinite(atMs) || atMs < sinceMs) continue;
         if (msg.role === "speaker") {
-          if (msg.speaker !== "claude-code" && msg.speaker !== "codex") continue;
+          if (msg.speaker !== "claude-code" && msg.speaker !== "codex" && msg.speaker !== "gemini") continue;
           const provider: LlmQuotaProvider = msg.speaker;
           const rawInput = msg.usage?.input ?? estimateTokensFromChars(240);
           const output = msg.usage?.output ?? estimateTokensFromChars(msg.text.length);
@@ -611,7 +618,9 @@ async function collectUsageSamples(
               ? "claude-code"
               : msg.text.startsWith("Codex")
                 ? "codex"
-                : null;
+                : msg.text.startsWith("Gemini")
+                  ? "gemini"
+                  : null;
             if (p) {
               autoExhausted[p] = {
                 at: msg.at,

@@ -11,6 +11,7 @@ import {
   parseRun,
   parseThread,
   pickStateText,
+  projectLangGraphUrl,
   resolveLangGraphUrl,
   SUMMARY_STATE_KEYS,
   taskErrorFromState,
@@ -25,6 +26,14 @@ describe("resolveLangGraphUrl", () => {
 
   it("strips a trailing slash from an override", () => {
     expect(resolveLangGraphUrl("http://127.0.0.1:9999/")).toBe("http://127.0.0.1:9999");
+  });
+});
+
+describe("projectLangGraphUrl", () => {
+  it("uses the project's own port and otherwise the console default", () => {
+    expect(projectLangGraphUrl({ langgraphPort: 2120 }, DEFAULT_LANGGRAPH_URL)).toBe("http://127.0.0.1:2120");
+    expect(projectLangGraphUrl({}, DEFAULT_LANGGRAPH_URL)).toBe(DEFAULT_LANGGRAPH_URL);
+    expect(projectLangGraphUrl(undefined, DEFAULT_LANGGRAPH_URL)).toBe(DEFAULT_LANGGRAPH_URL);
   });
 });
 

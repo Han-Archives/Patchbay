@@ -2,8 +2,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ensureStudioInitialized, registerProject, setProjectHidden, updateTodos, writeOverlayApp, writeRunRecord, projectRunsDir, type RunRecord } from "@patchbay/core";
+import { ensureStudioInitialized, registerProject, setProjectLifecycle, setProjectHidden, updateTodos, writeOverlayApp, writeRunRecord, projectRunsDir, type RunRecord } from "@patchbay/core";
 import { loadHome } from "./homeView.js";
+import { projectInRail } from "./workspaceContract.js";
 import { appLaunchUrl, outputDocumentText, outputUrl } from "./homeContract.js";
 import { createFlowApp } from "./server.js";
 
@@ -106,6 +107,38 @@ describe("home navigation and API", () => {
       expect(response.status).toBe(200); expect(response.headers.get("cache-control")).toBe("no-store");
       expect((await response.json()).projects[0].alias).toBe("demo");
       expect((await app.request("/api/home?month=2026-13", { headers })).status).toBe(400);
+    } finally { await app.close(); }
+  });
+});
+
+
+describe("project lifecycle", () => {
+  it("keeps paused and completed projects available on home and removes them from the rail", async () => {
+    await file("records/report.md", "# Kept output");
+    expect((await loadHome(home, { now })).projects[0]?.lifecycle).toBe("active");
+    expect(projectInRail({})).toBe(true);
+    for (const lifecycle of ["paused", "completed", "active"] as const) {
+      await setProjectLifecycle(home, "demo", lifecycle);
+      const project = (await loadHome(home, { now })).projects[0]!;
+      expect(project.lifecycle).toBe(lifecycle);
+      expect(project.outputs).toHaveLength(1);
+      expect(projectInRail(project)).toBe(lifecycle === "active");
+    }
+    expect(projectInRail({ lifecycle: "active", hidden: true })).toBe(false);
+  });
+
+  it("validates changes and protects read-only sessions through HTTP", async () => {
+    const app = createFlowApp({ studioHome: home, access: { token: "write", readToken: "read" } });
+    const post = (body: unknown, token = "write") => app.request("/api/project/lifecycle", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    try {
+      expect((await post({ alias: "demo", lifecycle: "paused" }, "read")).status).toBe(403);
+      expect((await post({ alias: "demo", lifecycle: "unknown" })).status).toBe(400);
+      expect((await post({ alias: "missing", lifecycle: "paused" })).status).toBe(404);
+      for (const lifecycle of ["paused", "completed", "active"] as const) {
+        expect((await post({ alias: "demo", lifecycle })).status).toBe(200);
+        const response = await app.request("/api/workspace", { headers: { authorization: "Bearer read" } });
+        expect((await response.json()).projects[0].lifecycle).toBe(lifecycle);
+      }
     } finally { await app.close(); }
   });
 });

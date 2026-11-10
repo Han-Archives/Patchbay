@@ -52,16 +52,18 @@ import { applyTodoAction } from "./todoActions.js";
  * 상담과 달리 초안을 쓰지 않고, 호스트 세션을 이어 가지 않는다. 한 방의 기록 전체를 이번 모델에게 넘긴다.
  *
  * Grok은 Grok Build CLI다 (`grok --no-auto-update -p --output-format json`, 문서 2026-10).
+ * Gemini는 Gemini CLI 헤드리스다 (`gemini -p --output-format json --skip-trust`, 0.67.0 실측 2026-11-10).
  * 로컬은 LM Studio `lms chat -p` 다. 실행 파일이 없으면 그 차례는 「없음」이고 한 바퀴는 이어 간다.
  */
 
-export const ROOM_TURN_TIMEOUT_MS = 180_000;
+export const ROOM_TURN_TIMEOUT_MS = 5 * 60_000;
 /** Claude · Codex는 요청이면 파일을 고치고 검사까지 돌려서 말만 하는 것보다 오래 걸린다. */
-export const ROOM_ACT_TIMEOUT_MS = 900_000;
+export const ROOM_ACT_TIMEOUT_MS = 40 * 60_000;
 
 const BIN: Record<RoomSpeaker, { name: string; env: string }> = {
   "claude-code": { name: "claude", env: "PATCHBAY_CLAUDE_BIN" },
   codex: { name: "codex", env: "PATCHBAY_CODEX_BIN" },
+  gemini: { name: "gemini", env: "PATCHBAY_GEMINI_BIN" },
   grok: { name: "grok", env: "PATCHBAY_GROK_BIN" },
   local: { name: "lms", env: "PATCHBAY_LMS_BIN" },
 };
@@ -120,6 +122,11 @@ export function grokRoomArgs(prompt: string, model: string): string[] {
   return ["--no-auto-update", "-p", prompt, "--output-format", "json", ...(model ? ["-m", model] : [])];
 }
 
+/** Gemini CLI 헤드리스. 신뢰하지 않은 폴더는 `--skip-trust` 없이 거절된다. 도구 자동 승인은 켜지 않는다. */
+export function geminiRoomArgs(prompt: string, model: string): string[] {
+  return ["-p", prompt, "--output-format", "json", "--skip-trust", ...(model ? ["-m", model] : [])];
+}
+
 /** LM Studio. `-p` 는 한 번 답하고 끝난다. */
 export function lmsRoomArgs(prompt: string, role: string, model: string): string[] {
   return ["chat", "-p", prompt, "--system-prompt", role.trim() || "짧게 답한다.", model.trim()];
@@ -138,6 +145,8 @@ export function parseRoomStdout(stdout: string): { text: string; usage?: { input
 }
 
 function readUsage(stdout: string): { input: number; output: number } | undefined {
+  const gemini = readGeminiUsage(stdout);
+  if (gemini) return gemini;
   for (const line of stdout.trim().split("\n").reverse()) {
     try {
       const body = JSON.parse(line) as {
@@ -160,9 +169,57 @@ function readUsage(stdout: string): { input: number; output: number } | undefine
   return undefined;
 }
 
+/** Gemini `--output-format json` 은 여러 줄 JSON 하나다. 모델별 `stats.models.*.tokens` 를 더한다. 생각 토큰은 출력에 넣는다. */
+function readGeminiUsage(stdout: string): { input: number; output: number } | undefined {
+  const body = parseWholeJson(stdout);
+  const models = (body?.stats as { models?: unknown } | undefined)?.models;
+  if (!models || typeof models !== "object") return undefined;
+  let input = 0;
+  let output = 0;
+  let found = false;
+  for (const entry of Object.values(models as Record<string, { tokens?: Record<string, unknown> }>)) {
+    const t = entry?.tokens;
+    const prompt = t?.prompt;
+    const candidates = t?.candidates;
+    if (typeof prompt !== "number" || typeof candidates !== "number") continue;
+    const cached = typeof t?.cached === "number" && t.cached > 0 && t.cached <= prompt ? t.cached : 0;
+    const thoughts = typeof t?.thoughts === "number" && t.thoughts > 0 ? t.thoughts : 0;
+    input += prompt - cached;
+    output += candidates + thoughts;
+    found = true;
+  }
+  return found ? { input, output } : undefined;
+}
+
+function parseWholeJson(stdout: string): Record<string, unknown> | null {
+  const trimmed = stdout.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const body = JSON.parse(trimmed) as unknown;
+    return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 실패해도 `error.message` 가 든 JSON을 주는 CLI(Gemini)가 있다 — 모델 오류는 stdout,
+ * 한도 초과는 재시도 스택 뒤 stderr 끝에 붙는다. 스택은 길어서 이 한 줄만 남긴다.
+ */
+export function readJsonError(stdout: string, stderr = ""): string {
+  const tailStart = stderr.lastIndexOf("\n{");
+  for (const candidate of [stdout, tailStart >= 0 ? stderr.slice(tailStart) : ""]) {
+    const message = (parseWholeJson(candidate)?.error as { message?: unknown } | undefined)?.message;
+    if (typeof message === "string" && message) return message;
+  }
+  return "";
+}
+
 function parseLoose(stdout: string): string {
   const trimmed = stdout.trim();
   if (!trimmed) return "";
+  const whole = parseWholeJson(trimmed);
+  if (typeof whole?.response === "string") return whole.response;
   const last = trimmed.split("\n").at(-1) ?? "";
   try {
     const body = JSON.parse(last) as Record<string, unknown>;
@@ -275,7 +332,9 @@ export const defaultRoomRunner: RoomRunner = async (req) => {
         ? codexRoomArgs(req.prompt, req.model, req.effort, req.execution, req.execution === "apply" && (await fs.stat(path.join(req.cwd, ".git")).then((s) => s.isDirectory(), () => false)) ? path.join(req.cwd, ".git") : undefined, req.writeDirs)
         : req.speaker === "grok"
           ? grokRoomArgs(req.prompt, req.model)
-          : lmsRoomArgs(req.prompt, req.role, req.model);
+          : req.speaker === "gemini"
+            ? geminiRoomArgs(req.prompt, req.model)
+            : lmsRoomArgs(req.prompt, req.role, req.model);
   if (req.execution === "text" && req.speaker === "claude-code") {
     args.push("--safe-mode", "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--no-session-persistence", "--system-prompt", req.role);
   } else if (req.execution === "text" && req.speaker === "local") {
@@ -288,13 +347,14 @@ export const defaultRoomRunner: RoomRunner = async (req) => {
     args.push("--tools", tools, "--allowedTools", tools, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}');
   }
   if (req.execution && req.speaker === "grok") return { ok: false, kind: "error", text: "Grok의 테스트 도구 권한 제한은 아직 확인되지 않았다. 읽기·편집 권한을 제한할 수 있는 담당을 선택한다.", ms: 0 };
+  if (req.execution && req.speaker === "gemini") return { ok: false, kind: "error", text: "Gemini의 테스트 도구 권한 제한은 아직 확인되지 않았다. 읽기·편집 권한을 제한할 수 있는 담당을 선택한다.", ms: 0 };
   const run = await runProcess(req.bin, args, req.cwd, req.timeoutMs, undefined, req.signal, req.env);
   const ms = Date.now() - started;
   if (req.signal?.aborted) return { ok: false, kind: "stopped", text: "사람이 중단했다.", ms };
   if (run.timedOut) return { ok: false, kind: "timeout", text: "답을 기다리는 시간을 넘겼다.", ms };
   const parsed = parseRoomStdout(run.stdout);
   if (run.code !== 0 || !parsed.text) {
-    return { ok: false, kind: "error", text: (run.stderr || parsed.text || "호스트가 아무 말 없이 끝났다.").trim().slice(0, 800), ms };
+    return { ok: false, kind: "error", text: (readJsonError(run.stdout, run.stderr) || run.stderr || parsed.text || "호스트가 아무 말 없이 끝났다.").trim().slice(0, 800), ms };
   }
   return { ok: true, text: parsed.text, ms, ...(parsed.usage ? { usage: parsed.usage } : {}) };
 };
@@ -730,6 +790,7 @@ export async function sendRoomTurn(
       const rules = await Promise.all([listProjectRules(studioHome, input.alias), listProjectSkills(studioHome, input.alias)])
         .then(async ([ruleRows, skillRows]) => rulesPrompt(ruleRows, skillRows, await pickedRules(ruleRows, skillRows, text)), () => "");
       const briefing = /^브리핑(\s*다시\s*(해|해 ?줘)?)?$/.test(text) ?`\n${await briefingPrompt(studioHome, input.alias, now())}` : "";
+      const userRequestInstruction = "\n사용자에게 직접 조작을 요청할 일이 있으면 설명과 분리한 줄에 '직접 하실 일: <구체적인 행동>'으로 쓴다. 고르거나 입력할 답은 기존 질문 칸을 쓴다. 직접 수행할 수 있는 일을 사용자에게 넘기거나 필요 없는 요청을 만들지 않는다.";
       const todoInstruction = [
         "실제로 작업을 수행했거나 사용자가 이 대화의 주제를 끝냈다고 한 차례라면 끝나기 전에 이 프로젝트의 이후 할 일 목록도 현재 상태에 맞춘다.",
         `읽기용 목록 파일: ${todoFile}. 이 파일을 직접 쓰거나 덮어쓰지 않는다. 다음 CLI가 검증·잠금·원자 저장을 수행한다.`,
@@ -777,7 +838,7 @@ export async function sendRoomTurn(
           role: member.role,
           ...(member.effort ? { effort: member.effort } : {}),
           bin,
-          prompt: `${roundPrompt(after?.messages ?? [], member, kind, activeMode)}${rules}${briefing}${memberExecution === "apply" ? `\n${todoInstruction}` : ""}`,
+          prompt: `${roundPrompt(after?.messages ?? [], member, kind, activeMode)}${rules}${briefing}${userRequestInstruction}${memberExecution === "apply" ? `\n${todoInstruction}` : ""}`,
           cwd: project.path,
           timeoutMs: deps.timeoutMs ?? (act ? ROOM_ACT_TIMEOUT_MS : ROOM_TURN_TIMEOUT_MS),
           ...(memberExecution ? { execution: memberExecution } : {}),
@@ -804,7 +865,7 @@ export async function sendRoomTurn(
             now(),
           );
         } else {
-          if (member.speaker === "claude-code" || member.speaker === "codex") {
+          if (member.speaker === "claude-code" || member.speaker === "codex" || member.speaker === "gemini") {
             await recordLlmQuotaExhausted(studioHome, member.speaker, result.text, now()).catch(() => undefined);
           }
           await appendRoomMessage(
@@ -843,12 +904,39 @@ async function announceDone(studioHome: string, alias: string, roomId: string, f
       await appendRoomMessage(studioHome, alias, roomId, { role: "system", kind: "done", text: `완료 — ${todo.title}\n남은 할일이 없습니다.` }, at);
       continue;
     }
-    const opened = await applyTodoAction(studioHome, alias, { action: "room", id: next.id }, id => isRoomRunning(alias, id), at);
+    const opened = await applyTodoAction(studioHome, alias, { action: "room", id: next.id }, id => isRoomRunning(alias, id), at, { excludeRoomId: roomId });
     const meta = await readRoomMeta(studioHome, alias, opened.roomId!);
     // 다음 할일에 이을 참여자가 없으면 이 방의 참여자로 이어 간다.
     if (!meta.members.length && members.length) await writeRoomMeta(studioHome, alias, opened.roomId!, { ...meta, members });
-    await appendRoomMessage(studioHome, alias, roomId, { role: "system", kind: "done", text: `완료 — ${todo.title}\n다음 할일: ${next.title}`, next: { roomId: opened.roomId!, title: next.title } }, at);
+    await appendRoomMessage(studioHome, alias, roomId, { role: "system", kind: "done", text: `완료 — ${todo.title}\n다음 할일: ${next.title}`, next: { roomId: opened.roomId!, title: next.title, todoId: next.id } }, at);
   }
+}
+
+/** 완료 안내의 다음 할일을 지금 목록에서 확인한다. 예전 자기 방 링크도 별도 할일 방으로 연다. 모델은 호출하지 않는다. */
+export async function openNextTodoRoom(
+  studioHome: string,
+  input: { alias: string; roomId: string; seq: number },
+  at = new Date(),
+): Promise<{ ok: true; roomId: string; todoId: string; title: string } | { ok: false; status: 404 | 409; error: string }> {
+  const source = await readRoom(studioHome, input.alias, input.roomId);
+  const message = source?.messages.find(row => row.seq === input.seq);
+  if (!message || message.role !== "system" || message.kind !== "done" || !message.next) {
+    return { ok: false, status: 404, error: "다음 할일 안내를 찾을 수 없습니다. 대화를 새로 확인해 주세요." };
+  }
+  const pending = (await readTodos(studioHome, input.alias)).filter(row => !row.done && !row.inactive && !row.deletedAt);
+  const target = message.next;
+  const next = (target.todoId ? pending.find(row => row.id === target.todoId) : undefined)
+    ?? pending.find(row => row.roomId === target.roomId && row.title === target.title)
+    ?? pending[0];
+  if (!next) return { ok: false, status: 409, error: "남은 할일이 없습니다. 이 안내 뒤에 할일이 완료되었거나 보류되었습니다." };
+  const opened = await applyTodoAction(studioHome, input.alias, { action: "room", id: next.id }, id => isRoomRunning(input.alias, id), at, { excludeRoomId: input.roomId });
+  const meta = await readRoomMeta(studioHome, input.alias, opened.roomId!);
+  if (!meta.members.length) {
+    const origin = await readRoomMeta(studioHome, input.alias, input.roomId);
+    const members = origin.members.filter(member => member.enabled !== false);
+    if (members.length) await writeRoomMeta(studioHome, input.alias, opened.roomId!, { ...meta, members });
+  }
+  return { ok: true, roomId: opened.roomId!, todoId: next.id, title: next.title };
 }
 
 /** 이 방이 맡은 미완료 할일 — 「대화창 열기」로 만든 방이면 그 할일, 아니면 이 방에 연결된 할일이 하나일 때 그것. */

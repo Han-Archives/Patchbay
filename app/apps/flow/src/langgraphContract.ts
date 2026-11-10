@@ -100,6 +100,11 @@ export function resolveLangGraphUrl(override?: string): string {
   return raw ? stripTrailingSlash(raw) : DEFAULT_LANGGRAPH_URL;
 }
 
+/** 프로젝트에 포트가 적혀 있으면 그 포트의 서버, 없으면 콘솔 기본 주소. */
+export function projectLangGraphUrl(project: { langgraphPort?: number | undefined } | undefined, fallback: string): string {
+  return project?.langgraphPort ? `http://127.0.0.1:${project.langgraphPort}` : fallback;
+}
+
 export function pickStateText(values: unknown, keys: readonly string[]): string | null {
   if (!values || typeof values !== "object" || Array.isArray(values)) return null;
   const record = values as Record<string, unknown>;

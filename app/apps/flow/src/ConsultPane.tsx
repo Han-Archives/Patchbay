@@ -677,7 +677,7 @@ function ConsultLine({ message, project }: { message: ConsultMessage; project: s
             상담자 <small>· {message.agentName ? `${message.agentName} · ` : ""}{message.model} · {(message.ms / 1000).toFixed(0)}초</small>
           </span>
           <span className="chat-text">
-            <ChatText text={message.text} project={project} bold />
+            <ChatText text={message.text} project={project} bold highlightRequests />
           </span>
         </div>
       </div>

@@ -83,9 +83,52 @@ describe("loadBuildView", () => {
     expect(result.body.nodes.graph).toEqual([]);
     expect(result.body.nodes.ir).toEqual(["intake", "classify", "explain", "pick"]);
   });
+
+  it("채택한 판과 다른 초안이 있으면 뼈대 전에는 잠근다 — 뼈대는 한 번 쓰면 덮이지 않는다", async () => {
+    await seedAdopted();
+    const draft = path.join(studioHome, "projects", ALIAS, "ir.proposed.yaml");
+    await fs.writeFile(draft, (await fs.readFile(draft, "utf8")).replace(/^goal: .*$/m, "goal: 바뀐 목표"), "utf8");
+    const pending = await loadBuildView(studioHome, ALIAS);
+    if (!pending.ok || pending.body.status !== "locked") throw new Error("locked가 아니다");
+    expect(pending.body.reason).toContain("v1");
+    expect(pending.body.next).toContain("채택");
+
+    // 이미 있는 뼈대는 가리지 않는다 — 2.6 대조로 어긋남을 본다.
+    await fs.mkdir(path.join(repo, DEFAULT_SCAFFOLD_DIR), { recursive: true });
+    await fs.writeFile(path.join(repo, DEFAULT_SCAFFOLD_DIR, "state.ts"), "", "utf8");
+    const built = await loadBuildView(studioHome, ALIAS);
+    expect(built).toMatchObject({ ok: true, body: { status: "ready" } });
+  });
+
+  it.each([
+    ["칸을 덜 적은 초안", "goal: 적는 중\n"],
+    ["YAML이 깨진 초안", "goal: [깨짐\n"],
+  ])("%s은 채택한 판과 견줄 수 없으니 뼈대 전에는 잠근다", async (_name, text) => {
+    await seedAdopted();
+    await fs.writeFile(path.join(studioHome, "projects", ALIAS, "ir.proposed.yaml"), text, "utf8");
+    const view = await loadBuildView(studioHome, ALIAS);
+    if (!view.ok || view.body.status !== "locked") throw new Error("locked가 아니다");
+    expect(view.body.reason).toContain("IR로 읽히지 않는다");
+
+    await fs.mkdir(path.join(repo, DEFAULT_SCAFFOLD_DIR), { recursive: true });
+    await fs.writeFile(path.join(repo, DEFAULT_SCAFFOLD_DIR, "state.ts"), "", "utf8");
+    expect(await loadBuildView(studioHome, ALIAS)).toMatchObject({ ok: true, body: { status: "ready" } });
+  });
 });
 
 describe("generateScaffoldView", () => {
+  it.each([
+    ["바뀐 초안", (text: string) => text.replace(/^goal: .*$/m, "goal: 바뀐 목표")],
+    ["칸을 덜 적은 초안", () => "goal: 적는 중\n"],
+    ["YAML이 깨진 초안", () => "goal: [깨짐\n"],
+  ])("%s이 있으면 뼈대 전에는 409 — 열어 둔 탭에서 눌러도 파일을 쓰지 않는다", async (_name, edit) => {
+    await seedAdopted();
+    const draft = path.join(studioHome, "projects", ALIAS, "ir.proposed.yaml");
+    await fs.writeFile(draft, edit(await fs.readFile(draft, "utf8")), "utf8");
+    expect(await generateScaffoldView(studioHome, { alias: ALIAS })).toMatchObject({ ok: false, status: 409 });
+    expect(await scaffoldFiles()).toEqual([]);
+  });
+
   it("채택되지 않았으면 409 — 2단계는 1단계의 산출물만 먹는다", async () => {
     const result = await generateScaffoldView(studioHome, { alias: ALIAS });
     expect(result).toMatchObject({ ok: false, status: 409 });

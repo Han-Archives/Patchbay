@@ -1,5 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { chatTokens, imageHref, isChatImage, projectFileHref } from "./chatLinks.js";
+import { extractDefinitions, mergeGlossary } from "./glossary.js";
+import { TermContext, TermText, useGlossary } from "./TermText.js";
 
 /**
  * 대화방 · 상담 창의 메시지 글. 웹 주소는 새 탭으로 열고, 산출물 경로는 「열기 · 받기」 둘을 단다.
@@ -7,32 +9,36 @@ import { chatTokens, imageHref, isChatImage, projectFileHref } from "./chatLinks
  * `bold` 는 상담자 · 대화방 Agent 답처럼 `**강조**` 를 쓰는 글에만 켠다. 강조는 `.chat-strong` 으로 따로 보인다 (2026-10-26).
  * 마크다운 표(머리 줄 · `---` 구분 줄 · 본문 줄)는 표로 그린다 (사용자 요청 2026-10-26).
  * `bold` 인 글은 `#` 제목 줄과 `` `코드` `` 도 기호 대신 모양으로 보인다. 목록(`-`)은 그대로 둔다 (사용자 결정 2026-10-26).
+ * `highlightRequests`는 모델 답에서 사용자가 직접 해야 할 요청 문장을 빨간색으로 표시한다.
+ * 정의가 있는 용어는 점선 밑줄 · 풀이 창으로 보인다. 같은 글의 정의가 프로젝트 문서의 정의보다 앞선다 (2026-11-08).
  */
-export function ChatText({ text, project, bold = false }: { text: string; project: string; bold?: boolean }) {
+export function ChatText({ text, project, bold = false, highlightRequests = false }: { text: string; project: string; bold?: boolean; highlightRequests?: boolean }) {
+  const projectTerms = useGlossary(project);
+  const entries = useMemo(() => mergeGlossary(extractDefinitions(text), projectTerms), [text, projectTerms]);
   return (
-    <>
+    <TermContext.Provider value={{ entries, seen: new Set() }}>
       {chatBlocks(text, bold).map((block, i) =>
         typeof block === "string" ? (
           // 한 덩이로 감싼다 — 메시지 칸이 세로 flex라 강조 · 링크가 따로 떨어져 줄이 끊기지 않게.
-          <span key={i}><Inline text={block} project={project} bold={bold} /></span>
+          <span key={i}><RequestInline text={block} project={project} bold={bold} enabled={highlightRequests} /></span>
         ) : "heading" in block ? (
-          <div key={i} className={`chat-heading is-h${block.level}`}><Inline text={block.heading} project={project} bold /></div>
+          <div key={i} className={`chat-heading is-h${block.level}`}><RequestInline text={block.heading} project={project} bold enabled={highlightRequests} /></div>
         ) : (
           <div key={i} className="chat-table-wrap">
             <table className="chat-table">
               <thead>
-                <tr>{block.head.map((cell, j) => <th key={j}><Inline text={cell} project={project} bold /></th>)}</tr>
+                <tr>{block.head.map((cell, j) => <th key={j}><RequestInline text={cell} project={project} bold enabled={highlightRequests} /></th>)}</tr>
               </thead>
               <tbody>
                 {block.rows.map((row, r) => (
-                  <tr key={r}>{block.head.map((_, j) => <td key={j}><Inline text={row[j] ?? ""} project={project} bold /></td>)}</tr>
+                  <tr key={r}>{block.head.map((_, j) => <td key={j}><RequestInline text={row[j] ?? ""} project={project} bold enabled={highlightRequests} /></td>)}</tr>
                 ))}
               </tbody>
             </table>
           </div>
         ),
       )}
-    </>
+    </TermContext.Provider>
   );
 }
 
@@ -47,12 +53,18 @@ export function chatBlocks(text: string, headings = false): (string | ChatTable 
   const lines = text.split("\n");
   const blocks: (string | ChatTable | ChatHeading)[] = [];
   let plain: string[] = [];
-  let fenced = false;
+  let fence: string | null = null;
   const flush = () => { if (plain.length) blocks.push(plain.join("\n")); plain = []; };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (line.trimStart().startsWith("```")) fenced = !fenced;
-    const heading = headings && !fenced ? /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line) : null;
+    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line.trimEnd());
+    if (marker) {
+      if (!fence) fence = marker[1]!;
+      else if (marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && !marker[2]!.trim()) fence = null;
+      plain.push(line);
+      continue;
+    }
+    const heading = headings && !fence ? /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line) : null;
     if (heading) {
       if (plain.length && plain[plain.length - 1] === "") plain.pop();
       flush();
@@ -60,7 +72,7 @@ export function chatBlocks(text: string, headings = false): (string | ChatTable 
       if (lines[i + 1] === "") i++;
       continue;
     }
-    if (line.trim().startsWith("|") && TABLE_RULE.test(lines[i + 1] ?? "") && lines[i + 1]!.includes("-")) {
+    if (!fence && line.trim().startsWith("|") && TABLE_RULE.test(lines[i + 1] ?? "") && lines[i + 1]!.includes("-")) {
       const head = tableCells(line);
       const rows: string[][] = [];
       i += 2;
@@ -78,6 +90,50 @@ export function chatBlocks(text: string, headings = false): (string | ChatTable 
   return blocks;
 }
 
+/** 명시한 요청과 요청형 문장을 강조한다. 코드·인용은 판정에서 제외하며 원문은 보존한다. */
+function requestParts(text: string): { text: string; request: boolean }[] {
+  const parts: { text: string; request: boolean }[] = [];
+  const push = (text: string, request: boolean) => {
+    const previous = parts.at(-1);
+    if (previous?.request === request) previous.text += text;
+    else parts.push({ text, request });
+  };
+  let fence: string | null = null;
+  for (const line of text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line.trimEnd());
+    if (marker) {
+      if (!fence) fence = marker[1]!;
+      else if (marker[1]![0] === fence[0] && marker[1]!.length >= fence.length && !marker[2]!.trim()) fence = null;
+      push(line, false);
+      continue;
+    }
+    if (fence || /^\s*>/.test(line) || /^(?: {4}|\t)/.test(line)) {
+      push(line, false);
+      continue;
+    }
+    // 원래 글자 위치를 유지해 코드·URL 안의 마침표에서 문장이 끊기지 않게 한다.
+    const visible = line.replace(/`+[^`\n]*`+|"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|https?:\/\/\S+/g, value => " ".repeat(value.length));
+    const ends = [...visible.matchAll(/[.!?。！？]+(?=\s|$)/g)].map(match => match.index! + match[0].length);
+    if (ends.at(-1) !== line.length) ends.push(line.length);
+    let start = 0;
+    for (const end of ends) {
+      const sentence = visible.slice(start, end).replace(/\*\*|__/g, "").trim();
+      const request = /(?:주\s*세요|주십시오|주시겠(?:어요|습니까)|주실\s*수\s*있(?:나요|을까요|습니까)|하시겠(?:어요|습니까)|하세요|하십시오|부탁(?:드립니다|드려요)|바랍니다|(?:하|주)시면\s*됩니다)[.!?。！？]*$/.test(sentence)
+        || /^(?:[-*+]\s+|\d+[.)]\s+)?직접 하실 일\s*[:：]\s*\S/.test(sentence);
+      push(line.slice(start, end), request);
+      start = end;
+    }
+  }
+  return parts;
+}
+
+function RequestInline({ text, project, bold, enabled }: { text: string; project: string; bold: boolean; enabled: boolean }) {
+  if (!enabled) return <Inline text={text} project={project} bold={bold} />;
+  return <>{requestParts(text).map((part, i) => part.request
+    ? <span key={i} className="chat-user-request"><Inline text={part.text} project={project} bold={bold} /></span>
+    : <Inline key={i} text={part.text} project={project} bold={bold} />)}</>;
+}
+
 function Inline({ text, project, bold }: { text: string; project: string; bold: boolean }) {
   const parts = bold ? text.split(/(\*\*[^*\n]+\*\*)/g) : [text];
   return (
@@ -85,7 +141,7 @@ function Inline({ text, project, bold }: { text: string; project: string; bold: 
       {parts.map((part, i) =>
         bold && /^\*\*[^*\n]+\*\*$/.test(part) ? (
           <b key={i} className="chat-strong">
-            <Coded text={part.slice(2, -2)} project={project} />
+            <Coded text={part.slice(2, -2)} project={project} terms={false} />
           </b>
         ) : bold ? (
           <Coded key={i} text={part} project={project} />
@@ -98,21 +154,21 @@ function Inline({ text, project, bold }: { text: string; project: string; bold: 
 }
 
 /** `` `코드` `` 는 고정폭 글자로. 안의 경로 · 주소는 그대로 열린다. */
-function Coded({ text, project }: { text: string; project: string }) {
+function Coded({ text, project, terms = true }: { text: string; project: string; terms?: boolean }) {
   return (
     <>
       {text.split(/(`[^`\n]+`)/g).map((part, i) =>
         /^`[^`\n]+`$/.test(part) ? (
-          <code key={i} className="chat-code"><Linked text={part.slice(1, -1)} project={project} /></code>
+          <code key={i} className="chat-code"><Linked text={part.slice(1, -1)} project={project} terms={false} /></code>
         ) : (
-          <Linked key={i} text={part} project={project} />
+          <Linked key={i} text={part} project={project} terms={terms} />
         ),
       )}
     </>
   );
 }
 
-function Linked({ text, project }: { text: string; project: string }) {
+function Linked({ text, project, terms = true }: { text: string; project: string; terms?: boolean }) {
   return (
     <>
       {chatTokens(text).map((token, i) => {
@@ -141,7 +197,7 @@ function Linked({ text, project }: { text: string; project: string }) {
             </span>
           );
         }
-        return <Fragment key={i}>{token.text}</Fragment>;
+        return terms ? <TermText key={i} text={token.text} /> : <Fragment key={i}>{token.text}</Fragment>;
       })}
     </>
   );

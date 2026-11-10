@@ -7,10 +7,10 @@ export type { TestActivity, TestActivityEntry } from "./testContract.js";
  * 3 테스트의 실행 로그 (사용자 결정 2026-10-08 — 테스트 아래쪽 버튼을 누르면 보이는 정도로).
  *
  * 프로젝트의 그래프 서버(`langgraph dev`)에서 이 설계의 스레드를 읽어, 실행마다
- * 「무엇이 들어왔나 · 어느 노드가 일했나 · 어느 노드가 건너뛰었나」를 낸다. 서버의 체크포인트에는
+ * 「무엇이 들어왔나 · 어느 노드가 일했나 · 어느 노드가 값을 바꾸지 않았나」를 낸다. 서버의 체크포인트에는
  * 노드가 쓴 값(`writes`)이 비어 오므로, 이웃한 체크포인트의 값을 비교한다 — 값을 바꾼 노드가 일한 노드다.
  *
- * 일한 노드는 작업 공간에 쌓는다(`test/passed-nodes.json`). 4 지식 그래프 · 5 문서 호출은
+ * 실행된 노드(일함 · 값 변화 없음)는 작업 공간에 쌓는다(`test/passed-nodes.json`). 4 지식 그래프 · 5 문서 호출은
  * 설계의 노드를 모두 한 번 이상 지난 뒤 열린다 — 단계 띠는 그 파일을 읽는다.
  */
 
@@ -121,7 +121,8 @@ export async function readTestActivity(
 
   // 원본으로 남긴다 — 4 지식 그래프의 실행 행이 여기서 다시 만들어진다(원칙 7).
   await recordTestRuns(studioHome, alias, entries);
-  const seen = entries.flatMap((e) => e.worked.map((node) => ({ node, at: e.startedAt ?? now.toISOString() })));
+  // 값을 바꾸지 않은 노드도 실행된 것이다 — 지난 노드로 센다 (사용자 결정 2026-11-08).
+  const seen = entries.flatMap((e) => [...e.worked, ...e.skipped].map((node) => ({ node, at: e.startedAt ?? now.toISOString() })));
   const passed = await recordPassedNodes(studioHome, alias, seen, now);
   return { ...base, reachable: true, threads: threads.length, entries: entries.slice(0, 60), passed: passedOf(passed.nodes) };
 }

@@ -11,6 +11,8 @@ import {
   registerProject,
   resolveStudioHome,
   setProjectHidden,
+  setProjectLangGraphPort,
+  setProjectLifecycle,
   writeStudio,
 } from "./studioStore.js";
 
@@ -144,5 +146,41 @@ describe("requireStudioHome", () => {
     expect(() => requireStudioHome(home)).toThrow(/형식 오류/);
     await writeStudio(home, { name: "t", projects: [] });
     expect(requireStudioHome(home)).toBe(home);
+  });
+});
+
+
+describe("setProjectLangGraphPort", () => {
+  it("stores one port per project and rejects a port another project uses", async () => {
+    await registerProject(studioHome, { alias: "a", kind: "local_repo", path: "/tmp/a" });
+    await registerProject(studioHome, { alias: "b", kind: "local_repo", path: "/tmp/b" });
+    await setProjectLangGraphPort(studioHome, "a", 2110);
+    await setProjectLangGraphPort(studioHome, "a", 2110); // 같은 프로젝트가 다시 적는 것은 괜찮다
+    await expect(setProjectLangGraphPort(studioHome, "b", 2110)).rejects.toThrow(/"a"/);
+    await expect(setProjectLangGraphPort(studioHome, "b", 80)).rejects.toThrow();
+    await expect(setProjectLangGraphPort(studioHome, "missing", 2120)).rejects.toThrow();
+    expect((await readStudio(studioHome)).projects.map(p => p.langgraphPort)).toEqual([2110, undefined]);
+  });
+});
+
+describe("setProjectLifecycle", () => {
+  it("persists each state without changing registration metadata or hidden preferences", async () => {
+    const project = { alias: "demo", kind: "local_repo" as const, path: "/tmp/demo", name: "Demo", docs: "records", hidden: true };
+    await registerProject(studioHome, project);
+    for (const lifecycle of ["paused", "completed", "active"] as const) {
+      await setProjectLifecycle(studioHome, "demo", lifecycle);
+      expect((await readStudio(studioHome)).projects).toEqual([{ ...project, lifecycle }]);
+    }
+    const before = await readStudio(studioHome);
+    await expect(setProjectLifecycle(studioHome, "missing", "paused")).rejects.toThrow();
+    // @ts-expect-error runtime input must be validated before writing
+    await expect(setProjectLifecycle(studioHome, "demo", "unknown")).rejects.toThrow();
+    expect(await readStudio(studioHome)).toEqual(before);
+  });
+
+  it("preserves concurrent changes to other registry fields", async () => {
+    await registerProject(studioHome, { alias: "demo", kind: "local_repo", path: "/tmp/demo" });
+    await Promise.all([setProjectHidden(studioHome, "demo", true), setProjectLifecycle(studioHome, "demo", "completed")]);
+    expect((await readStudio(studioHome)).projects[0]).toMatchObject({ hidden: true, lifecycle: "completed" });
   });
 });

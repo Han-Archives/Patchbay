@@ -82,6 +82,44 @@ describe("stagesOf", () => {
     expect(stagesOf(stuck)[1]).toMatchObject({ tone: "blocked", detail: "schemaVersion이 없다." });
   });
 
+  it("채택한 판과 다른 초안이 있으면 설계가 지금 칸이다 — 뼈대 전이면 2 구현을 잠근다", () => {
+    const adopted = { ...NONE, adopted: { version: 1 }, nodes: { total: 9, passed: 0 } };
+    const pending = { ...adopted, draft: { readable: true as const, passed: 43, total: 43, failedGates: [], changed: true } };
+    expect(stagesOf(pending)[1]).toMatchObject({ tone: "now", status: "채택됨 · v1 · 새 초안 채택 대기" });
+    expect(stagesOf(pending)[1]!.next).toContain("PRD 검토");
+    expect(stagesOf(pending)[2]).toMatchObject({ tone: "locked", status: "새 초안 채택 뒤" });
+    expect(currentStage(stagesOf(pending))).toBe("design");
+
+    const failing = { ...adopted, draft: { readable: true as const, passed: 40, total: 43, failedGates: ["1.9"], changed: true } };
+    expect(stagesOf(failing)[1]).toMatchObject({ tone: "now", status: "채택됨 · v1 · 새 초안 검사 40 / 43" });
+    expect(stagesOf(failing)[1]!.next).toContain("최종 검사");
+
+    // 초안이 채택한 판과 같으면 예전 그대로 설계는 지남이다.
+    const same = { ...adopted, draft: { readable: true as const, passed: 43, total: 43, failedGates: [], changed: false } };
+    expect(tones(same).slice(1, 3)).toEqual(["design:done", "build:now"]);
+    expect(stagesOf(same)[1]!.detail).toBeUndefined();
+
+    // 이미 만든 뼈대와 채운 코드는 새 초안 때문에 잠그지 않는다.
+    const built = { ...pending, scaffold: true, filled: { total: 9, empty: 3 } };
+    expect(stagesOf(built)[2]).toMatchObject({ tone: "now", status: "노드 채우는 중 · 6/9" });
+  });
+
+  it("채택한 뒤 안 읽히는 초안은 설계를 지남으로 두지 않고, 뼈대 전이면 2 구현을 잠근다", () => {
+    const adopted = { ...NONE, adopted: { version: 2 }, nodes: { total: 9, passed: 0 } };
+    const writing = { ...adopted, draft: { readable: false as const, complete: 4, total: 9, error: "x" } };
+    expect(stagesOf(writing)[1]).toMatchObject({ tone: "now", status: "채택됨 · v2 · 새 초안 작성 중 · Phase 4 / 9 다 적음" });
+    expect(stagesOf(writing)[2]).toMatchObject({ tone: "locked", status: "새 초안 채택 뒤" });
+    expect(currentStage(stagesOf(writing))).toBe("design");
+
+    const stuck = { ...adopted, draft: { readable: false as const, complete: 0, total: 0, error: "YAML이 깨졌다" } };
+    expect(stagesOf(stuck)[1]).toMatchObject({ tone: "blocked", status: "채택됨 · v2 · 새 초안이 IR로 안 읽힌다", detail: "YAML이 깨졌다" });
+    expect(stagesOf(stuck)[2]!.tone).toBe("locked");
+
+    // 이미 만든 뼈대와 채운 코드는 잠그지 않는다.
+    const built = { ...writing, scaffold: true, filled: { total: 9, empty: 3 } };
+    expect(stagesOf(built)[2]).toMatchObject({ tone: "now", status: "노드 채우는 중 · 6/9" });
+  });
+
   it("채택하면 2 구현 · 뼈대만으로는 지남이 아니다 — 빈 노드를 다 채워야 3 테스트가 열린다", () => {
     const adopted = { ...NONE, adopted: { version: 1 }, nodes: { total: 9, passed: 0 } };
     expect(tones(adopted).slice(1)).toEqual(["design:done", "build:now", "test:locked", "graph:locked", "docs:locked"]);
@@ -211,6 +249,25 @@ describe("loadWorkspace", () => {
     const after = (await loadWorkspace(home)).projects[0]!;
     expect(after.stages[1]!.tone).toBe("done");
     expect(after.current).toBe("build");
+  });
+
+  it("채택 뒤 YAML이 깨진 초안은 없는 초안이 아니라 막힌 초안으로 읽는다", async () => {
+    await registerProject(home, { alias: "demo", kind: "local_repo", path: FIXTURES });
+    await markScanned(home, "demo");
+    const dir = path.join(home, "projects", "demo");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.copyFile(path.join(FIXTURES, "valid.ir.yaml"), path.join(dir, "ir.proposed.yaml"));
+    await adoptIr(home, "demo", { docRoot: FIXTURES });
+
+    await fs.writeFile(path.join(dir, "ir.proposed.yaml"), "goal: [깨짐\n", "utf8");
+    const project = (await loadWorkspace(home)).projects[0]!;
+    expect(project.stages[1]).toMatchObject({ tone: "blocked", status: "채택됨 · v1 · 새 초안이 IR로 안 읽힌다" });
+    expect(project.stages[1]!.detail).toContain("YAML이 깨졌다");
+    expect(project.stages[2]!.tone).toBe("locked");
+    expect(project.attention).toBe("blocked");
+
+    await fs.rm(path.join(dir, "ir.proposed.yaml"));
+    expect((await loadWorkspace(home)).projects[0]!.stages[1]!.tone).toBe("done");
   });
 
   it("뼈대 파일과 실행 기록을 프로젝트 파일에서 센다", async () => {

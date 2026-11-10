@@ -7,6 +7,7 @@ import {
   readInferred,
   readOverlay,
   readProgress,
+  readProposedIr,
   readRunRecords,
   readStudio,
   readPassedNodes,
@@ -40,7 +41,7 @@ async function exists(file: string): Promise<boolean> {
  * 초안의 사실은 설계 화면과 같은 판정(`loadIrView`)에서 가져온다 — 레일이 「통과」라고
  * 하는데 설계 화면이 「막힘」이라고 하면 사람은 어느 쪽도 믿지 못한다.
  */
-async function draftFact(studioHome: string, alias: string): Promise<DraftFact | null> {
+export async function draftFact(studioHome: string, alias: string): Promise<DraftFact | null> {
   const view = await loadIrView(studioHome, alias, "proposed");
   if (!view.ok) return null;
   const body = view.body;
@@ -59,9 +60,13 @@ async function draftFact(studioHome: string, alias: string): Promise<DraftFact |
       passed: judged.filter((check) => check.ok).length,
       total: judged.length,
       failedGates: body.failedGates,
+      changed: body.diff !== null && !body.diff.identical,
     };
   }
-  return null;
+  // YAML부터 깨진 초안은 `loadIrView` 에서 없는 초안과 같아 보인다 — 파일이 있으면 칸을 셀 수 없는 막힌 초안이다.
+  const read = await readProposedIr(studioHome, alias);
+  if (read.ok || !(await exists(read.file))) return null;
+  return { readable: false, complete: 0, total: 0, error: read.error };
 }
 
 /** 구조 화면과 같은 구분 — 없음(스캔 전)과 깨짐(다시 스캔)은 다른 일이다. */
@@ -151,6 +156,7 @@ export async function loadWorkspace(studioHome: string): Promise<WorkspaceRespon
         alias: project.alias,
         ...(project.name ? { name: project.name } : {}),
         ...(project.hidden ? { hidden: true } : {}),
+        lifecycle: project.lifecycle ?? "active",
         path: project.path,
         stages,
         current: currentStage(stages),

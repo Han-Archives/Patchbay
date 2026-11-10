@@ -38,6 +38,7 @@ export function IrPane({
   revision = 0,
   onOpenFile,
   onGoBuild,
+  onAdopted,
 }: {
   project: string;
   /** Bumped by the SSE `overlay` event -- editing the draft's State re-runs the checks here. */
@@ -45,6 +46,8 @@ export function IrPane({
   onOpenFile?: (path: string) => void;
   /** 채택한 뒤 2단계로 가는 길. 채택이 끝난 자리에서 다음 단계를 내준다. */
   onGoBuild?: () => void;
+  /** 채택하면 단계 띠도 새 상태를 읽어야 한다. */
+  onAdopted?: () => void;
 }) {
   const [view, setView] = useState<IrViewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +129,7 @@ export function IrPane({
       setAdopted(body.ok);
       setSource("current");
       setTick((n) => n + 1);
+      if (body.ok) onAdopted?.();
     } catch (err) {
       setAdoptNote(err instanceof Error ? err.message : String(err));
     } finally {

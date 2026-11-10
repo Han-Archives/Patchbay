@@ -26,6 +26,7 @@ import type {
   ScaffoldFileView,
 } from "./buildContract.js";
 import { runExistingTests } from "./existingRunner.js";
+import { draftFact } from "./workspaceView.js";
 
 /**
  * 세 파일이 무엇인지 화면에 한 줄로 같이 둔다 (visual-first 3 — 용어 옆에 뜻).
@@ -61,6 +62,25 @@ async function readIfExists(file: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * 뼈대는 한 번 쓰면 덮이지 않는다 — 새 초안을 채택하기 전에 만들면 옛 설계가 코드로 굳는다.
+ * 안 읽히는 초안은 채택한 판과 견줄 수 없으니 다른 초안처럼 잠근다.
+ */
+async function draftLock(studioHome: string, alias: string, ir: Ir): Promise<{ reason: string; next: string } | null> {
+  const draft = await draftFact(studioHome, alias);
+  if (!draft || (draft.readable && !draft.changed)) return null;
+  if (!draft.readable) {
+    return {
+      reason: `새 초안이 IR로 읽히지 않는다 — ${draft.error}`,
+      next: "1 설계에서 초안을 마저 적거나 고쳐서 채택하면 여기서 뼈대를 생성한다.",
+    };
+  }
+  return {
+    reason: `채택되지 않은 새 초안이 있다 — 지금 채택된 판은 ${ir.version ? `v${ir.version}` : "이전 판"}이다.`,
+    next: "1 설계의 PRD 검토 탭에서 바뀐 절을 확인하고 채택하면 여기서 뼈대를 생성한다.",
+  };
 }
 
 export type LoadBuildResult =
@@ -118,6 +138,11 @@ export async function loadBuildView(studioHome: string, aliasInput?: unknown): P
     })),
   );
 
+  if (!files.some((file) => file.exists)) {
+    const lock = await draftLock(studioHome, alias, parsed.ir);
+    if (lock) return { ok: true, body: { status: "locked", alias, ...lock } };
+  }
+
   // 생성 전에는 `graph.ts` 가 없다 — 빈 원본을 넘기면 IR 노드가 전부 `missing` 으로 온다.
   const graphSource = await readIfExists(path.join(outDir, SCAFFOLD_FILES.graph));
   return {
@@ -166,7 +191,15 @@ export async function generateScaffoldView(
   const parsed = parseIr(overlay.ir);
   if (!parsed.ok) return { ok: false, status: 409, error: `ir generate: ${parsed.error}` };
 
-  const result = await writeScaffold(parsed.ir, path.join(project.path, DEFAULT_SCAFFOLD_DIR), {
+  const outDir = path.join(project.path, DEFAULT_SCAFFOLD_DIR);
+  // 잠기기 전에 열어 둔 탭에서도 누를 수 있다 — 화면과 같은 조건으로 여기서도 막는다.
+  const scaffolded = await Promise.all(Object.values(SCAFFOLD_FILES).map((file) => exists(path.join(outDir, file))));
+  if (!scaffolded.some(Boolean)) {
+    const lock = await draftLock(studioHome, alias, parsed.ir);
+    if (lock) return { ok: false, status: 409, error: `ir generate: ${lock.reason}` };
+  }
+
+  const result = await writeScaffold(parsed.ir, outDir, {
     docRoot: project.path,
   });
   if (!result.ok) {

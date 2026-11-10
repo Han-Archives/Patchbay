@@ -108,6 +108,7 @@ describe("상담 Plan을 받아 수행하는 테스트 대화", () => {
     expect(f.calls[1]?.model).toBe("selected-model");
     expect(f.calls[1]?.execution).toBe("edit");
     expect(f.calls[2]?.execution).toBe("read");
+    expect(f.calls.map(call => call.timeoutMs)).toEqual([300_000, 2_400_000, 300_000]);
     expect(f.commands).toEqual([["test-tool"]]);
     await f.action("finish"); expect((await f.read()).phase).toBe("done");
     expect((await readOverlay(f.home, "demo")).ir?.version).toBe(1);

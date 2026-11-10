@@ -42,7 +42,7 @@ export interface TestActivityEntry {
   input: string[];
   /** 값을 바꾼 노드 — 실제로 일했다. */
   worked: string[];
-  /** 돌았지만 할 일이 없어 건너뛴 노드. */
+  /** 돌았지만 값을 바꾸지 않은 노드(값 변화 없음) — 지난 노드로는 센다. */
   skipped: string[];
 }
 

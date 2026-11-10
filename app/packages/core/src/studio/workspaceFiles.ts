@@ -17,7 +17,7 @@ export type WorkspaceFileGrade = "edit" | "auto" | "live";
 
 export const WORKSPACE_FILE_MAX_BYTES = 256 * 1024;
 
-const AUTO_FILES = new Set(["ATLAS.md", "ATLAS.digest.md", "FLOW.md", "inferred.json", "PROGRESS.md"]);
+const AUTO_FILES = new Set(["ATLAS.md", "ATLAS.digest.md", "FLOW.md", "inferred.json", "PROGRESS.md", "review-decisions.json"]);
 const AUTO_DIRS = ["log/index/", "log/records/", "log/summaries/"];
 const LIVE_DIRS = ["chats/", "rooms/", "log/events/", "consult/", "threads/", "test-runs/", "knowledge/"];
 
@@ -62,6 +62,7 @@ const NOTES: Record<string, string> = {
   "todos.json": "할 일 목록 — 에이전트가 차례 끝마다 고친다",
   "ir.proposed.yaml": "설계 초안(IR) — 상담과 PRD 검토가 채운다",
   "ir.requirement-review.json": "요구사항 검토 — 확정 · 보류 · 변경 이력",
+  "review-decisions.json": "Review 결정 이력 — 평가·사용 경험 근거, 보완 요구 또는 배포·공개 상태",
   "ir.yaml": "채택한 설계(IR)",
 };
 

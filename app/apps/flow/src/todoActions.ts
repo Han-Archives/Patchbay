@@ -25,7 +25,7 @@ function parseAction(input: unknown): TodoAction {
 }
 
 /** 할일 변경만 수행한다. 대화 생성에서는 LLM을 호출하지 않는다. */
-export async function applyTodoAction(home: string, alias: string, input: unknown, isRunning: (id: string) => boolean, now = new Date()) {
+export async function applyTodoAction(home: string, alias: string, input: unknown, isRunning: (id: string) => boolean, now = new Date(), options: { excludeRoomId?: string } = {}) {
   const action = parseAction(input);
   let roomId: string | undefined;
   const running = (todo: TodoItem) => !!todo.roomId && isRunning(todo.roomId);
@@ -70,7 +70,7 @@ export async function applyTodoAction(home: string, alias: string, input: unknow
     }
     // 할일 자신의 방이면 그 방을 연다. 할일이 나온 방(브리핑 등)이면 새 방을 만들고 그 방의 참여자를 잇는다 (사용자 요청 2026-10-27).
     const origin = todo.roomId && await readRoom(home, alias, todo.roomId) ? await readRoomMeta(home, alias, todo.roomId) : null;
-    if (origin?.todoId === todo.id) { roomId = todo.roomId; return fresh; }
+    if (origin?.todoId === todo.id && todo.roomId !== options.excludeRoomId) { roomId = todo.roomId; return fresh; }
     roomId = newRoomId(now);
     // 등록된 LLM은 선택 후보일 뿐이다. 새 대화의 참여자는 사람이 직접 고른다. 방만 만들고 LLM은 부르지 않는다.
     await writeRoomMeta(home, alias, roomId, { title: todo.title, kept: false, members: origin?.members ?? [], todoId: todo.id });

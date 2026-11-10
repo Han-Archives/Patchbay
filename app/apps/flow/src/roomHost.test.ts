@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readRoom, readRoomMeta, readTrash, registerProject, roomMemberSchema, writeRoomMeta } from "@patchbay/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   attachRoomMemory,
   changedFiles,
@@ -10,10 +10,12 @@ import {
   claudeRoomArgs,
   codexRoomArgs,
   gitDirtySnapshot,
+  geminiRoomArgs,
   grokRoomArgs,
   lmsRoomArgs,
   loadAgents,
   parseRoomStdout,
+  readJsonError,
   removeRoom,
   roomListView,
   saveAgents,
@@ -287,7 +289,11 @@ describe("대화방", () => {
       body: JSON.stringify({ alias: "demo", roomId: made.roomId, text: "휴대폰에서 확인한다", round: "talk" }),
     });
     expect(res.status).toBe(202);
-    await new Promise((r) => setTimeout(r, 30));
+    await vi.waitFor(async () => {
+      const got = await app.request(`/api/room?alias=demo&id=${made.roomId}`);
+      const room = (await got.json()) as { messages: { role: string; text?: string }[] };
+      expect(room.messages.at(-1)?.text).toBe("여기 있다.");
+    });
     const got = await app.request(`/api/room?alias=demo&id=${made.roomId}`);
     const room = (await got.json()) as { messages: { role: string; text?: string }[]; displayTitle: string };
     expect(room.messages.at(-1)?.text).toBe("여기 있다.");
@@ -318,6 +324,31 @@ describe("대화방", () => {
       "-m",
       "grok-4.7",
     ]);
+    expect(geminiRoomArgs("안녕", "gemini-3.5-flash")).toEqual([
+      "-p",
+      "안녕",
+      "--output-format",
+      "json",
+      "--skip-trust",
+      "-m",
+      "gemini-3.5-flash",
+    ]);
+    // Gemini CLI 0.67.0 실측 형식 — 여러 줄 JSON 하나, 모델별 토큰.
+    const geminiOut = JSON.stringify(
+      {
+        session_id: "s",
+        response: "안녕하세요",
+        stats: { models: { "gemini-3.5-flash-lite": { tokens: { input: 8457, prompt: 8457, candidates: 1, total: 8836, cached: 457, thoughts: 378, tool: 0 } } } },
+      },
+      null,
+      2,
+    );
+    expect(parseRoomStdout(geminiOut)).toEqual({ text: "안녕하세요", usage: { input: 8000, output: 379 } });
+    expect(readJsonError('{\n  "error": { "message": "This model is no longer available.", "code": 1 }\n}')).toBe("This model is no longer available.");
+    expect(
+      readJsonError("", 'Attempt 1 failed with status 503.\n    at retry (x.js:1:1)\n{\n  "session_id": "s",\n  "error": { "type": "Error", "message": "You have exhausted your daily quota on this model.", "code": 429 }\n}'),
+    ).toBe("You have exhausted your daily quota on this model.");
+    expect(readJsonError("평문", "스택만 있다")).toBe("");
     await app.close();
   });
 
@@ -344,7 +375,8 @@ describe("대화방", () => {
     if (!sent.ok) throw new Error(sent.error);
     await sent.done;
     expect(seen.map((s) => [s.speaker, s.execution ?? "-"])).toEqual([["codex", "apply"], ["local", "-"], ["claude-code", "apply"]]);
-    expect(seen[0]?.timeoutMs).toBe(900_000);
+    expect(seen.map(s => s.timeoutMs)).toEqual([2_400_000, 300_000, 2_400_000]);
+    expect(seen.every(s => s.prompt.includes("직접 하실 일:"))).toBe(true);
     expect(seen[0]?.prompt).toContain("직접 반영한다");
     expect(seen[0]?.prompt).toContain(path.join(studioHome, "projects", "demo", "todos.json"));
     expect(seen[0]?.prompt).toContain("이 파일을 직접 쓰거나 덮어쓰지 않는다");
@@ -407,11 +439,11 @@ describe("대화방", () => {
     expect(missing.ok).toBe(false);
   });
 
-  it("모드를 고르면 연결된 Agent 조합이 켜지고, 보내기에서 해당 모드의 권한과 규약으로 실행된다", async () => {
+  it.each(["read", "edit"] as const)("모드를 고르면 연결된 Agent 조합이 켜지고, %s 권한과 시간 한도로 실행된다", async execution => {
     const { studioHome } = await setup();
-    const seen: { speaker: string; execution?: string; prompt: string }[] = [];
+    const seen: { speaker: string; execution?: string; prompt: string; timeoutMs: number }[] = [];
     const runner: RoomRunner = async (req) => {
-      seen.push({ speaker: req.speaker, execution: req.execution, prompt: req.prompt });
+      seen.push({ speaker: req.speaker, execution: req.execution, prompt: req.prompt, timeoutMs: req.timeoutMs });
       return { ok: true, text: "계획 세 줄", ms: 2 };
     };
     const app = createFlowApp({ studioHome, roomRunner: runner, roomBin: "claude" });
@@ -430,7 +462,7 @@ describe("대화방", () => {
     const { modes } = (await modesRes.json()) as { modes: { id: string; name: string }[] };
     expect(modes.length).toBeGreaterThanOrEqual(6);
 
-    const nextModes = modes.map((m) => (m.id === "planning" ? { ...m, icon: "planning", color: "#3b82f6", execution: "read", prompt: "목표와 검증 기준을 적는다.", agentIds: ["lead", "critic"] } : m));
+    const nextModes = modes.map((m) => (m.id === "planning" ? { ...m, icon: "planning", color: "#3b82f6", execution, prompt: "목표와 검증 기준을 적는다.", agentIds: ["lead", "critic"] } : m));
     const postModes = await app.request("/api/modes", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -453,7 +485,8 @@ describe("대화방", () => {
     await sent.done;
 
     expect(seen).toHaveLength(2);
-    expect(seen[0]?.execution).toBe("read");
+    expect(seen[0]?.execution).toBe(execution);
+    expect(seen.map(s => s.timeoutMs)).toEqual([execution === "edit" ? 2_400_000 : 300_000, 300_000]);
     expect(seen[0]?.prompt).toContain("모드: 플래닝");
     expect(seen[0]?.prompt).toContain("목표와 검증 기준을 적는다.");
 

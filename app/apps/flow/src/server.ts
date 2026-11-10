@@ -38,6 +38,8 @@ import {
   todoHistoryDir,
   readThread,
   setProjectHidden,
+  setProjectLifecycle,
+  projectLifecycleSchema,
   renameProject,
   ProjectRenameError,
   threadStatus,
@@ -84,7 +86,7 @@ import { expireOverdue, resumeReady, resumeThread, sendThreadMessage } from "./t
 import { answerSurvey, loadSurveyView } from "./surveyView.js";
 import { loadGraph } from "./graph.js";
 import { createLangGraphHttpPort, type LangGraphHttpOptions } from "./langgraphAdapter.js";
-import { resolveLangGraphUrl } from "./langgraphContract.js";
+import { projectLangGraphUrl, resolveLangGraphUrl } from "./langgraphContract.js";
 import { delegateFlowRun, loadFlowView } from "./flowView.js";
 import { loadImpactView } from "./impactView.js";
 import { adoptIrView, loadIrView, saveCellView, startDraftView } from "./irView.js";
@@ -118,6 +120,7 @@ import { loadProjectView } from "./projectView.js";
 import { addProcessStep, saveProjectProcess } from "./processView.js";
 import { loadArchitectureMap, placeArchitectureMap } from "./boardArchitecture.js";
 import { readOverviewDoc } from "./overviewView.js";
+import { readGlossary } from "./glossaryView.js";
 import {
   linkBoardItems,
   loadBoardView,
@@ -163,6 +166,7 @@ import {
   saveRoomTitle,
   sendRoomTurn,
   completeRoomTodo,
+  openNextTodoRoom,
   stopRoomTurn,
   type RoomRunner,
 } from "./roomHost.js";
@@ -316,6 +320,8 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
   };
 
   const langgraphUrl = resolveLangGraphUrl(options.langgraph?.url);
+  const aliasLangGraphUrl = async (alias: string) =>
+    projectLangGraphUrl((await readStudio(options.studioHome)).projects.find(p => p.alias === alias), langgraphUrl);
   const langgraphPort = options.langgraph ? createLangGraphHttpPort(options.langgraph) : undefined;
   const roomExecution = createRoomExecutionHost(options.studioHome, {
     port: langgraphPort, runner: options.roomRunner, bin: options.roomBin, command: options.roomCommandRunner,
@@ -455,6 +461,20 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
       return c.json({ error: (error as Error).message }, 404);
     }
     return c.json({ ok: true, alias, hidden: rec.hidden });
+  });
+
+  app.post("/api/project/lifecycle", async (c) => {
+    const rec = await jsonRecord(c);
+    const alias = typeof rec?.alias === "string" ? rec.alias : "";
+    const lifecycle = projectLifecycleSchema.safeParse(rec?.lifecycle);
+    if (!alias || !lifecycle.success) return c.json({ error: "프로젝트와 진행중·보류·완료 중 상태를 지정해 주세요." }, 400);
+    try {
+      await setProjectLifecycle(options.studioHome, alias, lifecycle.data);
+    } catch (error) {
+      return c.json({ error: (error as Error).message }, 404);
+    }
+    emit({ event: "board", alias });
+    return c.json({ ok: true, alias, lifecycle: lifecycle.data });
   });
 
   app.post("/api/project", async (c) => {
@@ -1172,7 +1192,7 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
   app.get("/api/dashboard", async (c) => {
     const alias = c.req.query("alias");
     if (!alias) return c.json({ error: "alias is required." }, 400);
-    return c.json(await loadDashboard(options.studioHome, alias, langgraphUrl));
+    return c.json(await loadDashboard(options.studioHome, alias, await aliasLangGraphUrl(alias)));
   });
 
   /** 생성된 시험을 돌려 요구사항 지도를 칠한다 — 사람이 누를 때만. */
@@ -1229,7 +1249,7 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
   app.get("/api/test/activity", async (c) => {
     const alias = c.req.query("alias");
     if (!alias) return c.json({ error: "alias is required." }, 400);
-    return c.json(await readTestActivity(options.studioHome, alias, langgraphUrl));
+    return c.json(await readTestActivity(options.studioHome, alias, await aliasLangGraphUrl(alias)));
   });
 
   /** 3 테스트의 사용 창 주소 — 프로젝트가 만든 화면. */
@@ -1431,6 +1451,14 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
     if (!result.ok) return c.json({ error: result.error }, result.status);
     void result.done;
     return c.json({ ok: true, roomId: result.roomId, status: "waiting" }, 202);
+  });
+
+  app.post("/api/room/next", async (c) => {
+    const rec = await jsonRecord(c);
+    if (!rec || typeof rec.alias !== "string" || typeof rec.roomId !== "string" || !Number.isInteger(rec.seq) || (rec.seq as number) < 0) return c.json({ error: "프로젝트·대화방·완료 안내 번호가 필요합니다." }, 400);
+    const result = await openNextTodoRoom(options.studioHome, { alias: rec.alias, roomId: rec.roomId, seq: rec.seq as number });
+    if (!result.ok) return c.json({ error: result.error }, result.status);
+    return c.json(result);
   });
 
   app.post("/api/room/complete", async (c) => {
@@ -1714,6 +1742,13 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
     return c.json({ rel: result.rel, content: result.content });
   });
 
+  // 용어 풀이 — 프로젝트 문서에서 뽑은 정의. 화면은 정의가 있는 용어에만 밑줄을 단다 (사용자 결정 2026-11-08).
+  app.get("/api/glossary", async (c) => {
+    const result = await readGlossary(options.studioHome, c.req.query("alias"));
+    if (!result.ok) return c.json({ error: result.error }, result.status);
+    return c.json({ entries: result.entries });
+  });
+
   app.get("/api/prd", async (c) => {
     const alias = c.req.query("alias");
     if (!alias) return c.json({ error: "alias is required." }, 400);
@@ -1782,6 +1817,7 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
             caps: {
               "claude-code": { ...PRESET_CAPS[preset]["claude-code"] },
               codex: { ...PRESET_CAPS[preset].codex },
+              gemini: { ...PRESET_CAPS[preset].gemini },
             },
           };
         }

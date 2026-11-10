@@ -1,4 +1,11 @@
 import { phaseOf } from "./irContract.js";
+import type { ProjectLifecycle } from "@patchbay/core";
+
+export type { ProjectLifecycle } from "@patchbay/core";
+export const PROJECT_LIFECYCLE: Record<ProjectLifecycle, string> = { active: "진행중", paused: "보류", completed: "완료" };
+export function projectInRail(project: Pick<WorkspaceProject, "hidden" | "lifecycle">): boolean {
+  return !project.hidden && (project.lifecycle ?? "active") === "active";
+}
 
 /**
  * 작업 공간의 단계 띠(셸 시안 나 · 기억.md 「디자인 개편 — 셸 재구성」)의 계약.
@@ -34,7 +41,7 @@ export interface StageState {
 /** 초안이 IR로 읽히는지에 따라 아는 것이 다르다. */
 export type DraftFact =
   | { readable: false; complete: number; total: number; error: string }
-  | { readable: true; passed: number; total: number; failedGates: string[] };
+  | { readable: true; passed: number; total: number; failedGates: string[]; /** 승인본과 내용이 다르다. */ changed?: boolean };
 
 /** 단계 상태를 정하는 데 쓰는 사실 — 전부 파일에서 읽은 것이다. */
 export interface ProjectFacts {
@@ -75,6 +82,7 @@ export interface WorkspaceProject {
   attention: Attention;
   /** 레일에서 숨겼다 (`studio.yaml`의 `hidden`). 등록은 그대로다. */
   hidden?: boolean;
+  lifecycle?: ProjectLifecycle;
   latest: WorkspaceLatest | null;
 }
 
@@ -98,13 +106,32 @@ function designStage(facts: ProjectFacts): StageState {
   }
   if (facts.adopted) {
     const version = facts.adopted.version === null ? "" : ` · v${facts.adopted.version}`;
-    return {
-      id: "design",
-      tone: "done",
-      status: `채택됨${version}`,
-      ...(facts.draft ? { detail: "새 초안이 있다" } : {}),
-      next: facts.draft ? "새 초안을 승인본과 견주고, 바꿀 만하면 채택한다" : "설계를 바꿀 때 초안을 새로 쓴다",
-    };
+    // 채택한 판과 다른 초안은 아직 설계가 끝나지 않은 것이다 — 「채택됨」만 보이면 다 끝난 줄 안다 (사용자 지적 2026-11-04).
+    const pending = facts.draft?.readable && facts.draft.changed ? facts.draft : null;
+    if (pending) {
+      const gates = pending.failedGates.map(gateName).join(" · ");
+      return {
+        id: "design",
+        tone: "now",
+        status: `채택됨${version} · ${gates ? `새 초안 검사 ${pending.passed} / ${pending.total}` : "새 초안 채택 대기"}`,
+        detail: "구현은 아직 채택된 판을 따른다 — 새 초안은 채택해야 반영된다",
+        next: gates ? `${gates}을 고치고 다시 검사한다` : "PRD 검토 탭에서 바뀐 절에 「맞아요」를 누르고 「채택」을 누른다",
+      };
+    }
+    // 안 읽히는 초안은 채택한 판과 견줄 수 없다 — 같다고 볼 근거가 없으니 설계를 끝난 것으로 두지 않는다.
+    if (facts.draft?.readable === false) {
+      const { complete, total, error } = facts.draft;
+      return complete === total
+        ? { id: "design", tone: "blocked", status: `채택됨${version} · 새 초안이 IR로 안 읽힌다`, detail: error, next: "초안 파일의 형식 오류를 고친다" }
+        : {
+            id: "design",
+            tone: "now",
+            status: `채택됨${version} · 새 초안 작성 중 · Phase ${complete} / ${total} 다 적음`,
+            detail: "구현은 아직 채택된 판을 따른다 — 새 초안은 채택해야 반영된다",
+            next: "덜 적은 Phase를 마저 적는다",
+          };
+    }
+    return { id: "design", tone: "done", status: `채택됨${version}`, next: "설계를 바꿀 때 초안을 새로 쓴다" };
   }
   const draft = facts.draft;
   if (!draft) return { id: "design", tone: "now", status: "시작 전", next: "Phase 1(목표)부터 초안을 적는다" };
@@ -177,19 +204,22 @@ function dashboardStage(facts: ProjectFacts): StageState {
 export function stagesOf(facts: ProjectFacts): StageState[] {
   const dashboard = dashboardStage(facts);
   const design = designStage(facts);
-  const designed = design.tone === "done";
+  // 새 초안이 채택을 기다려도 채택한 판은 있다 — 이미 만든 구현 · 테스트의 상태는 그대로 보인다.
+  const designed = facts.adopted !== null;
   if (designed && facts.existing) return [dashboard, design, ...existingStages(facts.existing)];
   const filled = facts.filled ?? null;
 
   const build: StageState = !designed
     ? { id: "build", tone: "locked", status: "설계 채택 뒤", next: "1 설계가 채택되기를 기다린다" }
     : !facts.scaffold
-      ? {
-          id: "build",
-          tone: "now",
-          status: "뼈대 생성 전",
-          next: "구현 화면에서 「뼈대 생성」을 누른다 — state · graph · 평가 테스트가 생긴다",
-        }
+      ? design.tone === "done"
+        ? {
+            id: "build",
+            tone: "now",
+            status: "뼈대 생성 전",
+            next: "구현 화면에서 「뼈대 생성」을 누른다 — state · graph · 평가 테스트가 생긴다",
+          }
+        : { id: "build", tone: "locked", status: "새 초안 채택 뒤", next: "1 설계에서 새 초안이 채택되기를 기다린다 — 뼈대는 한 번 쓰면 덮이지 않는다" }
       : filled && filled.empty > 0
         ? {
             id: "build",

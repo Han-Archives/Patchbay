@@ -33,7 +33,7 @@ const history = [
 ];
 
 describe("테스트 로그 — 이웃한 체크포인트의 값을 비교해 일한 노드를 찾는다", () => {
-  it("값을 바꾼 노드는 일함, 값이 그대로면 건너뜀, 입력 단계는 들어온 칸", () => {
+  it("값을 바꾼 노드는 일함, 값이 그대로면 값 변화 없음, 입력 단계는 들어온 칸", () => {
     const entries = activityFromHistory("t1", history, (id) => (id === "r2" ? "success" : "error"));
     const r1 = entries.find((e) => e.runId === "r1")!;
     const r2 = entries.find((e) => e.runId === "r2")!;
@@ -43,7 +43,7 @@ describe("테스트 로그 — 이웃한 체크포인트의 값을 비교해 일
     expect(r2.endedAt).toBe("2026-10-08T10:00:03Z");
   });
 
-  it("서버에서 읽으며 설계 노드 중 일한 것을 작업 공간에 쌓는다 — 서버가 꺼져도 남는다", async () => {
+  it("서버에서 읽으며 설계 노드 중 실행된 것(값 변화 없음 포함)을 작업 공간에 쌓는다 — 서버가 꺼져도 남는다", async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "patchbay-ops-"));
     await ensureStudioInitialized(home);
     await registerProject(home, { alias: "demo", kind: "local_repo", path: FIXTURES });
@@ -64,16 +64,16 @@ describe("테스트 로그 — 이웃한 체크포인트의 값을 비교해 일
     const activity = await readTestActivity(home, "demo", "http://lg.test", fake, new Date("2026-10-08T11:00:00Z"));
     expect(activity.reachable).toBe(true);
     expect(activity.total).toEqual(["intake", "classify", "explain", "pick"]);
-    expect(activity.passed).toEqual(["classify"]);
+    expect(activity.passed).toEqual(["intake", "classify"]);
     expect(activity.entries.map((e) => e.runId)).toEqual(["r2", "r1"]);
-    expect((await readPassedNodes(home, "demo")).nodes).toEqual({ classify: "2026-10-08T10:00:01Z" });
+    expect((await readPassedNodes(home, "demo")).nodes).toEqual({ intake: "2026-10-08T09:00:00Z", classify: "2026-10-08T10:00:01Z" });
 
     const down = (async () => {
       throw new Error("ECONNREFUSED");
     }) as typeof fetch;
     const off = await readTestActivity(home, "demo", "http://lg.test", down);
     expect(off.reachable).toBe(false);
-    expect(off.passed).toEqual(["classify"]);
+    expect(off.passed).toEqual(["intake", "classify"]);
     expect(off.error).toContain("닿지 못했다");
   });
 

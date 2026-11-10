@@ -2,10 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureStudioInitialized, writeEvalEvidence, parseIr, readCurrentEvalRun, readIrFile, registerProject, setOverlayIr, writeOverlayIfAbsent } from "@patchbay/core";
+import { ensureStudioInitialized, writeEvalEvidence, parseIr, readCurrentEvalRun, readIrFile, readReviewDecisions, registerProject, setOverlayIr, writeOverlayIfAbsent } from "@patchbay/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFlowApp, type FlowApp } from "./server.js";
 import type { EvalsReviewResponse } from "./evalsContract.js";
+import type { ReviewView } from "./reviewContract.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_IR = path.resolve(HERE, "..", "..", "..", "packages", "core", "src", "ir", "__fixtures__", "valid.ir.yaml");
@@ -90,5 +91,46 @@ describe("평가 근거 보이기", () => {
     expect(screenLink("room:abc")).toMatchObject({ kind: "room", id: "abc" });
     expect(screenLink("javascript:alert(1)")).toBeNull();
     expect(screenLink(undefined)).toBeNull();
+  });
+});
+
+describe("Review 보완 결정과 결과 전이", () => {
+  it("평가와 사용 경험을 읽고 보완 요구를 설계 초안에 남긴다", async () => {
+    const home = await adopted();
+    await writeEvalEvidence(home, "demo", { evalId: "E1", irVersion: 1, observed: "버튼 뜻이 모호했다" });
+    app = createFlowApp({ studioHome: home });
+    await post({ alias: "demo", run: run(1) });
+    const before = await (await app.request("/api/review?alias=demo")).json() as ReviewView;
+    expect(before.status).toBe("ok");
+    expect(before.experience[0]).toMatchObject({ evalId: "E1", observed: "버튼 뜻이 모호했다" });
+    const response = await app.request("/api/review/decision", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ alias: "demo", irVersion: 1, outcome: "revise", reason: "사용 중 혼동", experience: "처음에 멈춤", improvements: ["R1 버튼 이름을 명확히 한다"] }) });
+    expect(await response.json()).toMatchObject({ ok: true, next: "design" });
+    expect((await readReviewDecisions(home, "demo"))[0]).toMatchObject({ outcome: "revise", evalSummary: { passed: 1, failed: 1 } });
+    expect(fs.readFileSync(path.join(home, "projects", "demo", "ir.proposed.yaml"), "utf8")).toContain("Review 보완 요구");
+  });
+
+  it("보완 없음이면 프로젝트별 공개 대상과 상태를 남기고 결과로 보낸다", async () => {
+    const home = await adopted();
+    app = createFlowApp({ studioHome: home });
+    const response = await app.request("/api/review/decision", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ alias: "demo", irVersion: 1, outcome: "result", reason: "이번 판 기준 충족", releases: [{ kind: "site", target: "Patchbay 문서", status: "running", url: "https://example.com" }, { kind: "github", target: "org/repo", status: "ready" }] }) });
+    const recorded = await response.json() as { ok: boolean; next: string; decision: { id: string } };
+    expect(recorded).toMatchObject({ ok: true, next: "result" });
+    const view = await (await app.request("/api/review?alias=demo")).json() as ReviewView;
+    expect(view.current?.releases).toMatchObject([{ kind: "site", status: "running" }, { kind: "github", status: "ready" }]);
+
+    const status = await app.request("/api/review/release-status", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ alias: "demo", decisionId: recorded.decision.id, releaseIndex: 1, status: "succeeded" }) });
+    expect(await status.json()).toMatchObject({ ok: true, decision: { id: recorded.decision.id, reason: "이번 판 기준 충족", releases: [{ status: "running" }, { status: "succeeded" }] } });
+    expect(await readReviewDecisions(home, "demo")).toHaveLength(1);
+  });
+
+  it("여러 배포·공개 대상 입력을 빈 주소 없이 직렬화한다", async () => {
+    const { releaseTargetsFromDrafts } = await import("./ReviewDecisionPanel.js");
+    expect(releaseTargetsFromDrafts([
+      { key: "a", kind: "github", target: " org/repo ", status: "ready", url: "" },
+      { key: "b", kind: "site", target: " 문서 ", status: "planned", url: " https://example.com " },
+    ])).toEqual([
+      { kind: "github", target: "org/repo", status: "ready" },
+      { kind: "site", target: "문서", status: "planned", url: "https://example.com" },
+    ]);
   });
 });

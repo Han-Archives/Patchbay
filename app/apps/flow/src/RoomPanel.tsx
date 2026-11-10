@@ -102,6 +102,7 @@ async function roomJson<T>(response: Response, label: string): Promise<T> {
 const CHIP: Record<RoomSpeaker, { mark: string; color: string }> = {
   "claude-code": { mark: "Cla", color: "#3d6fe0" },
   codex: { mark: "Co", color: "#e08a2f" },
+  gemini: { mark: "Ge", color: "#8b5bd6" },
   grok: { mark: "Gr", color: "#5b6fd6" },
   local: { mark: "Lo", color: "#3d6fe0" },
 };
@@ -390,6 +391,9 @@ export function RoomPanel({
   const [roomId, setRoomId] = useState("");
   const [room, setRoom] = useState<RoomBody | null>(null);
   const [roomLoadError, setRoomLoadError] = useState<string | null>(null);
+  const [openingNext, setOpeningNext] = useState<number | null>(null);
+  const [nextRoomError, setNextRoomError] = useState<{ seq: number; text: string } | null>(null);
+  const nextRoomRequest = useRef(0);
   const [attachingImage, setAttachingImage] = useState(false);
   const [roomsLoadError, setRoomsLoadError] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -439,6 +443,9 @@ export function RoomPanel({
     setRoom(null);
     setRooms([]);
     setRoomLoadError(null);
+    setOpeningNext(null);
+    setNextRoomError(null);
+    nextRoomRequest.current++;
     setRoomsLoadError(null);
     setQuickOpen(false);
     setPlusOpen(false);
@@ -705,6 +712,26 @@ export function RoomPanel({
     } finally {
       setBusy(false);
       setTick((n) => n + 1);
+    }
+  }
+
+  async function openNextTodo(seq: number) {
+    if (!roomId || openingNext !== null) return;
+    const request = ++nextRoomRequest.current;
+    setOpeningNext(seq);
+    setNextRoomError(null);
+    try {
+      const res = await fetch("/api/room/next", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ alias: project, roomId, seq }) });
+      const body = await roomJson<{ roomId: string }>(res, "다음 할일 대화");
+      if (!body.roomId) throw new Error("다음 할일 대화의 응답 형식이 올바르지 않습니다.");
+      if (request !== nextRoomRequest.current) return;
+      show(body.roomId);
+      setFace("chat");
+      setQuickOpen(false);
+    } catch (reason) {
+      if (request === nextRoomRequest.current) setNextRoomError({ seq, text: roomRequestError(reason) });
+    } finally {
+      if (request === nextRoomRequest.current) setOpeningNext(null);
     }
   }
 
@@ -1125,6 +1152,8 @@ export function RoomPanel({
                   guided={guidedTodo} onChanged={() => { setTick(n => n + 1); if (guidedTodo) onDismissAction?.(); }} onConsult={note => onConsult?.(note)} onAddMembers={() => setFace("llm")} /> : null}
                 {room?.messages.map((m, i, all) => (
                   <RoomLine key={m.seq} message={m} project={project}
+                    onOpenNext={readOnly ? undefined : () => void openNextTodo(m.seq)} openingNext={openingNext === m.seq} nextDisabled={openingNext !== null}
+                    nextError={nextRoomError?.seq === m.seq ? nextRoomError.text : undefined}
                     onAnswer={i === all.length - 1 && !readOnly && !kept && !waiting && !busy ? (text) => void send(text, enabled.length === 0 ? undefined : "talk", true) : undefined} />
                 ))}
                 {waiting ? <p className="thread-note">{room?.execution ? "테스트 실행 처리 중" : enabled.some((m) => m.speaker === "claude-code" || m.speaker === "codex") ? "답하는 중 · 고쳐 달라는 요청이면 직접 고치고 검사한다 (몇 분 걸릴 수 있다)" : "한 바퀴를 말하는 중"}</p> : null}
@@ -1772,7 +1801,7 @@ export function RoomPanel({
   );
 }
 
-function RoomLine({ message: m, project, onAnswer }: { message: RoomMessage; project: string; onAnswer?: (text: string) => void }) {
+function RoomLine({ message: m, project, onAnswer, onOpenNext, openingNext, nextDisabled, nextError }: { message: RoomMessage; project: string; onAnswer?: (text: string) => void; onOpenNext?: () => void; openingNext?: boolean; nextDisabled?: boolean; nextError?: string }) {
   if (m.role === "operation") return <div className={`msg is-operation is-${m.status}`}>
     <span className="msg-meta">{{ consult: "상담 연결", prepare: "실행 배정", act: "수행", check: "검증", deploy: "적용" }[m.stage]} · {{ started: "시작", completed: "완료", failed: "실패", waiting: "대기" }[m.status]}</span>
     <ChatText text={m.text} project={project} />{m.result !== undefined ? <details><summary>실행 근거</summary><pre>{JSON.stringify(m.result, null, 2)}</pre></details> : null}
@@ -1810,7 +1839,8 @@ function RoomLine({ message: m, project, onAnswer }: { message: RoomMessage; pro
     return (
       <div className={`msg is-system${m.kind === "done" ? " is-done" : ""}`}>
         <ChatText text={m.text} project={project} />
-        {m.kind === "done" && m.next ? <a className="msg-next" href={`#room/${encodeURIComponent(project)}/${encodeURIComponent(m.next.roomId)}`}>다음 할일 대화 열기 →</a> : null}
+        {m.kind === "done" && m.next ? onOpenNext ? <button type="button" className="flow-btn msg-next" disabled={nextDisabled} aria-busy={openingNext} onClick={onOpenNext}>{openingNext ? "다음 할일을 확인하는 중…" : "다음 할일 대화 열기 →"}</button> : <a className="msg-next" href={`#room/${encodeURIComponent(project)}/${encodeURIComponent(m.next.roomId)}`}>다음 할일 대화 열기 →</a> : null}
+        {nextError ? <p className="thread-err" role="alert">{nextError}</p> : null}
       </div>
     );
   }
@@ -1822,7 +1852,7 @@ function RoomLine({ message: m, project, onAnswer }: { message: RoomMessage; pro
         {name}
         {m.speaker !== "local" && m.model ? ` · ${m.model}` : ""}{m.effort ? ` · ${m.effort}` : ""}{m.via === "claude-session" ? " · Claude Code 세션" : ""} · {(m.ms / 1000).toFixed(1)}초
       </span>
-      {asked.text ? <ChatText text={asked.text} project={project} bold /> : null}
+      {asked.text ? <ChatText text={asked.text} project={project} bold highlightRequests /> : null}
       {asked.questions.length ? <RoomQuestionCard key={m.seq} questions={asked.questions} onAnswer={onAnswer} /> : null}
     </div>
   );
@@ -1996,7 +2026,7 @@ function LlmFace({
                   </label>
                   <label>
                     강도
-                    <select aria-label="강도" value={effort} disabled={locked || speaker === "grok"} onChange={(e) => setEffort(e.target.value as "low" | "medium" | "high")}>
+                    <select aria-label="강도" value={effort} disabled={locked || speaker === "grok" || speaker === "gemini"} onChange={(e) => setEffort(e.target.value as "low" | "medium" | "high")}>
                       <option value="low">low</option>
                       <option value="medium">medium</option>
                       <option value="high">high</option>
@@ -2043,7 +2073,7 @@ function LlmFace({
                     color,
                     ...(image ? { image } : {}),
                     ...(iconHtml.trim() ? { iconHtml } : {}),
-                    ...(speaker === "local" || speaker === "grok" ? {} : { effort }),
+                    ...(speaker === "local" || speaker === "grok" || speaker === "gemini" ? {} : { effort }),
                   };
                   onAddAgent({ ...next, enabled: true });
                   resetForm();
@@ -2480,7 +2510,7 @@ function MemberEditor({ member, disabled, onSave, onCancel }: { member: RoomMemb
             <select
               aria-label={`${label} 강도`}
               value={draft.effort ?? ""}
-              disabled={disabled || draft.speaker === "grok"}
+              disabled={disabled || draft.speaker === "grok" || draft.speaker === "gemini"}
               onChange={(e) => set({ effort: e.target.value ? e.target.value as "low" | "medium" | "high" : undefined })}
             >
               <option value="">모델 기본</option>

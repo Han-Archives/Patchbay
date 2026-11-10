@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { evalEvidenceFilePath, fitEvalRun, parseEvalRun, readCurrentEvalRun, readEvalEvidence, readOverlay, readStudio, scoreEvalRun, writeEvalRun } from "@patchbay/core";
+import { currentReviewDecision, evalEvidenceFilePath, fitEvalRun, parseEvalRun, readCurrentEvalRun, readEvalEvidence, readOverlay, readReviewDecisions, readStudio, recordReviewDecision, scoreEvalRun, updateReleaseStatus, writeEvalRun } from "@patchbay/core";
 import type { Hono } from "hono";
 import type { EvalsReviewResponse } from "./evalsContract.js";
+import type { ReleaseStatusInput, ReviewDecisionInput, ReviewView } from "./reviewContract.js";
 
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".json": "text/plain; charset=utf-8" };
 
@@ -71,5 +72,52 @@ export function registerEvalRoutes(app: Hono, home: string) {
       await writeEvalRun(home, alias, parsed.run);
       return c.json({ ok: true, score: scoreEvalRun(parsed.run), unknown: fit.unknown, missing: fit.missing });
     } catch (e) { return c.json({ error: (e as Error).message }, e instanceof EvalsError ? e.status : 500); }
+  });
+  app.get("/api/review", async c => {
+    try {
+      const alias = await known(home, c.req.query("alias"));
+      const overlay = await readOverlay(home, alias);
+      if (!overlay.ir) return c.json({ status: "no-design", alias, experience: [], current: null } satisfies ReviewView);
+      const [run, evidence, decisions] = await Promise.all([
+        readCurrentEvalRun(home, alias),
+        readEvalEvidence(home, alias, overlay.ir.version),
+        readReviewDecisions(home, alias),
+      ]);
+      const evaluation = run.ok && run.run.irVersion === overlay.ir.version
+        ? { score: scoreEvalRun(run.run), ranAt: run.run.ranAt, how: run.run.how }
+        : null;
+      return c.json({
+        status: "ok", alias, irVersion: overlay.ir.version, evaluation,
+        experience: Object.entries(evidence).filter(([, row]) => row.observed.trim()).map(([evalId, row]) => ({ evalId, observed: row.observed, evidence: row })),
+        current: currentReviewDecision(decisions, overlay.ir.version),
+      } satisfies ReviewView);
+    } catch (e) { return c.json({ error: (e as Error).message }, e instanceof EvalsError ? e.status : 500); }
+  });
+  app.post("/api/review/decision", async c => {
+    try {
+      const body = await c.req.json().catch(() => null) as ReviewDecisionInput | null;
+      const alias = await known(home, body?.alias);
+      if (!body || !Number.isInteger(body.irVersion) || (body.outcome !== "revise" && body.outcome !== "result")) throw new EvalsError("Review 결정 형식이 맞지 않습니다.");
+      const run = await readCurrentEvalRun(home, alias);
+      const decision = await recordReviewDecision(home, alias, {
+        irVersion: body.irVersion,
+        outcome: body.outcome,
+        reason: body.reason,
+        experience: body.experience,
+        improvements: body.improvements,
+        releases: body.releases,
+        ...(run.ok && run.run.irVersion === body.irVersion ? { evalSummary: { ranAt: run.run.ranAt, ...scoreEvalRun(run.run) } } : {}),
+      });
+      return c.json({ ok: true, decision, next: decision.outcome === "revise" ? "design" : "result" });
+    } catch (e) { return c.json({ error: (e as Error).message }, e instanceof EvalsError ? e.status : 400); }
+  });
+  app.patch("/api/review/release-status", async c => {
+    try {
+      const body = await c.req.json().catch(() => null) as ReleaseStatusInput | null;
+      const alias = await known(home, body?.alias);
+      if (!body || typeof body.decisionId !== "string" || !body.decisionId || !Number.isInteger(body.releaseIndex)) throw new EvalsError("배포·공개 상태 형식이 맞지 않습니다.");
+      const decision = await updateReleaseStatus(home, alias, body);
+      return c.json({ ok: true, decision });
+    } catch (e) { return c.json({ error: (e as Error).message }, e instanceof EvalsError ? e.status : 400); }
   });
 }

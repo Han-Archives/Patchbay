@@ -30,12 +30,15 @@ export function PrdPane({
   revision,
   onFix,
   onGoBuild,
+  onAdopted,
 }: {
   project: string;
   revision: number;
   /** 「고쳐 주세요」의 말을 상담으로 넘긴다. `raw` 면 말 그대로. */
   onFix: (n: number, note: string, raw?: boolean) => void;
   onGoBuild: () => void;
+  /** 채택하면 단계 띠도 새 상태를 읽어야 한다. */
+  onAdopted: () => void;
 }) {
   const [prd, setPrd] = useState<PrdBody | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);
@@ -43,6 +46,7 @@ export function PrdPane({
   const [checks, setChecks] = useState<{ passed: boolean; failed: string[] } | null>(null);
   /** 초안이 승인본과 같으면 채택해도 버전 번호만 바뀐다 — 버튼을 끈다. */
   const [sameAsApproved, setSameAsApproved] = useState(false);
+  const [approvedVersion, setApprovedVersion] = useState<number | null>(null);
   const [adoptNote, setAdoptNote] = useState<string | null>(null);
   const [adopted, setAdopted] = useState(false);
   const [onlyToCheck, setOnlyToCheck] = useState(false);
@@ -63,10 +67,11 @@ export function PrdPane({
       .then((body) => !cancelled && setPrd(body))
       .catch(() => undefined);
     fetch(`/api/ir?alias=${encodeURIComponent(project)}&source=proposed`)
-      .then((res) => res.json() as Promise<{ status?: string; passed?: boolean; checks?: { id: string; ok: boolean | null }[]; diff?: { identical?: boolean } | null }>)
+      .then((res) => res.json() as Promise<{ status?: string; passed?: boolean; checks?: { id: string; ok: boolean | null }[]; currentVersion?: number | null; diff?: { identical?: boolean } | null }>)
       .then((body) => {
         if (cancelled) return;
         setSameAsApproved(body.diff?.identical === true);
+        setApprovedVersion(body.currentVersion ?? null);
         // 초안이 아직 IR 형식이 아니면(drafting) 검사를 돌릴 수 없다 — 채택도 없다.
         setChecks(
           body.status === "ready" && Array.isArray(body.checks)
@@ -108,6 +113,7 @@ export function PrdPane({
     if (res.ok && body.ok) {
       setAdopted(true);
       setAdoptNote(`채택했다 — v${body.version}`);
+      onAdopted();
     } else setAdoptNote(body.error ?? "채택하지 못했다");
   }
 
@@ -124,6 +130,7 @@ export function PrdPane({
   const review = prd.review;
   const okCount = review.sections.filter((s) => s.state === "ok").length;
   const canAdopt = review.allOk && checks?.passed === true && !sameAsApproved;
+  const waiting = review.sections.filter((s) => s.state !== "ok").map((s) => s.n);
 
   return (
     <div className="prd-layout">
@@ -142,14 +149,28 @@ export function PrdPane({
           채택
         </button>
       </header>
-      {sameAsApproved && !adopted ? <p className="prd-gate is-done">이 초안은 이미 채택한 판과 같다 — 상담에서 고치면 다시 채택할 수 있다.</p> : null}
+      {sameAsApproved && !adopted ? (
+        <p className="prd-gate is-done">이 초안은 {approvedVersion === null ? "이미" : `v${approvedVersion}으로`} 채택됐다 — 상담에서 고치면 다시 채택할 수 있다.</p>
+      ) : null}
       {prd.format?.length ? <FormatNotice format={prd.format} onFix={() => prd.formatRequest && onFix(0, prd.formatRequest, true)} /> : null}
       {!prd.format?.length && prd.checks?.length ? <CheckNotice checks={prd.checks} onFix={() => prd.checkRequest && onFix(0, prd.checkRequest, true)} /> : null}
-      {!canAdopt && !adopted && !sameAsApproved ? (
-        <p className="prd-gate">
-          {!review.allOk ? "11절이 모두 「맞아요」여야 채택할 수 있다. " : ""}
-          {checks && !checks.passed && !prd.checks?.length ? `검사가 막는다: ${checks.failed.join(", ")} — 설계도와 검사 탭에서 본다.` : ""}
-        </p>
+      {checks && !adopted && !sameAsApproved ? (
+        <div className="prd-pending" role="status">
+          <b>아직 채택 전이다{approvedVersion === null ? "" : ` — 구현은 v${approvedVersion}을 따른다`}</b>
+          {waiting.length ? (
+            <span>
+              남은 일:
+              {waiting.map((n) => (
+                <button key={n} type="button" className="prd-pending-sec" onClick={() => openSection(n)}>
+                  {n}절
+                </button>
+              ))}
+              「맞아요」 → 오른쪽 위 「채택」
+            </span>
+          ) : null}
+          {!waiting.length && canAdopt ? <span>남은 일: 오른쪽 위 「채택」</span> : null}
+          {!checks.passed && !prd.checks?.length ? <span>검사가 막는다: {checks.failed.join(", ")} — 설계도와 검사 탭에서 본다.</span> : null}
+        </div>
       ) : null}
       {adoptNote ? (
         <p className="ir-note">

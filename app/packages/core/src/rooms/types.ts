@@ -10,12 +10,13 @@ import { z } from "zod";
  * 예전 기록의 `to` 는 그때 한 명에게 보낸 자국이다.
  */
 
-export const ROOM_SPEAKERS = ["claude-code", "codex", "grok", "local"] as const;
+export const ROOM_SPEAKERS = ["claude-code", "codex", "gemini", "grok", "local"] as const;
 export type RoomSpeaker = (typeof ROOM_SPEAKERS)[number];
 
 export const ROOM_SPEAKER_LABEL: Record<RoomSpeaker, string> = {
   "claude-code": "Claude",
   codex: "Codex",
+  gemini: "Gemini",
   grok: "Grok",
   local: "로컬 모델",
 };
@@ -108,7 +109,7 @@ export const roomSystemSchema = z.object({
   kind: z.enum(["error", "timeout", "stopped", "done"]),
   text: z.string(),
   /** kind "done" — 이 방의 할일이 끝났을 때 이어서 할 다음 할일과 그 대화방. */
-  next: z.object({ roomId: z.string().min(1), title: z.string() }).optional(),
+  next: z.object({ roomId: z.string().min(1), title: z.string(), todoId: z.string().min(1).optional() }).optional(),
 });
 
 /** 다른 대화에서 옮겨 붙인 맥락. 다음 모델은 이 요약을 읽고 요구를 잇는다. */

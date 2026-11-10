@@ -16,6 +16,8 @@ import { EvalReviewPanel } from "./EvalReviewPanel.js";
 import { lastRoom } from "./RoomPanel.js";
 import { nextUserAction, type ActionRequest, type ActionTodo } from "./userAction.js";
 import type { EvalsReviewResponse } from "./evalsContract.js";
+import { ReviewDecisionPanel } from "./ReviewDecisionPanel.js";
+import type { ReviewView } from "./reviewContract.js";
 
 type MainView = "overview" | "dashboard";
 type TodoKind = "판단 · 모델 미정" | "자격 증명" | "열린 질문" | "사람 판단" | "확인";
@@ -60,6 +62,8 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
 }) {
   const [mainView, setMainView] = useState<MainView>(readMainView);
   const [evalsOpen, setEvalsOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewView, setReviewView] = useState<ReviewView | null>(null);
   const [continuing, setContinuing] = useState(false);
   const continueAbort = useRef<AbortController | null>(null);
   const [view, setView] = useState<DashboardView | null>(null);
@@ -116,7 +120,7 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
 
   useEffect(() => {
     let cancelled = false;
-    setView(current => current?.alias === project ? current : null); setBuild(null); setExisting(null); setPrd(null); setOverview(null); setAgents([]); setRooms([]); setRoomsReady(false); setError(null);
+    setView(current => current?.alias === project ? current : null); setBuild(null); setExisting(null); setPrd(null); setOverview(null); setReviewView(null); setAgents([]); setRooms([]); setRoomsReady(false); setError(null);
     fetch(`/api/dashboard?alias=${encodeURIComponent(project)}`).then(async res => {
       const body = await res.json() as DashboardView & { error?: string };
       if (!res.ok || body.error) throw new Error(body.error ?? "현황을 불러오지 못했습니다.");
@@ -145,6 +149,11 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
       if (!res.ok || body.error || body.status !== "ready" || !body.sections?.length) throw new Error(body.error ?? "PRD가 없습니다.");
       if (!cancelled) { setPrd(body.sections); setPrdTopics(body.progress?.topics ?? []); setPrdReviewed(body.review?.allOk === true); }
     }).catch(() => { if (!cancelled) setPrd([]); });
+    fetch(`/api/review?alias=${encodeURIComponent(project)}`).then(async res => {
+      const body = await res.json() as ReviewView & { error?: string };
+      if (!res.ok || body.error) throw new Error(body.error ?? "Review를 불러오지 못했습니다.");
+      if (!cancelled) setReviewView(body);
+    }).catch(() => { if (!cancelled) setReviewView(null); });
     fetch(`/api/agents?alias=${encodeURIComponent(project)}`).then(async res => {
       const body = await res.json() as AgentBody;
       if (!res.ok || body.error) throw new Error(body.error ?? "Agent 조회 실패");
@@ -165,9 +174,10 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
   const chain = canvas ? [...canvas.nodes].filter(node => !node.data.terminal).sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y) : [];
   const shortName = (label: string) => label.split(" — ")[0]?.trim() || label;
   // 단계는 설계 · 구현 · 테스트 셋이 도는 고리다. 지식 그래프 · 문서 호출은 도구라 단계로 세지 않는다.
-  const cycle = cycleCurrent(workspace?.stages ?? []);
-  const cycleLabel = cycle === "review" ? "테스트 지남 · Review 차례 (승인 → 결과 · 반려 → 설계)" : cycle === "result" ? "승인됨 · 결과" : `${stageMeta(cycle).label} 단계`;
-  const openCycle = (step: CycleStep) => onOpenStage(step === "review" ? "design" : step === "result" ? "test" : step);
+  const reviewOutcome = reviewView?.current?.outcome ?? null;
+  const cycle = cycleCurrent(workspace?.stages ?? [], reviewOutcome);
+  const cycleLabel = cycle === "review" ? "테스트 지남 · Review 차례 (보완 없음 → 결과 · 보완 필요 → 설계)" : cycle === "result" ? "보완 없음 · 결과" : `${stageMeta(cycle).label} 단계`;
+  const openCycle = (step: CycleStep) => step === "review" || step === "result" ? setReviewOpen(true) : onOpenStage(step);
   const flowSelected = flowPick ?? cycle;
   useLayoutEffect(() => {
     const dashboard = root.current;
@@ -221,10 +231,16 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
     test: existing
       ? markSteps(chain.map(node => ({ label: shortName(node.data.label), title: irNodeText(node), done: existingPassed(existing, node.id) })), cycle === "test")
       : markSteps((view?.nodes ?? []).map(node => ({ label: nodeName(node.id), title: node.id, done: passedNodes.has(node.id) })), cycle === "test"),
-    review: markSteps([{ label: "달라진 점 모으기", done: false }, { label: "Review", done: false }, { label: "승인 또는 반려", done: false }], cycle === "review"),
-    result: markSteps([{ label: "승인된 판", done: false }], cycle === "result"),
+    review: markSteps([
+      { label: "평가 결과 확인", done: Boolean(reviewView?.evaluation) },
+      { label: "사용 경험 확인", done: Boolean(reviewView?.experience.length || reviewView?.current?.experience) },
+      { label: "보완 여부 결정", done: Boolean(reviewView?.current) },
+    ], cycle === "review"),
+    result: markSteps((reviewView?.current?.releases ?? []).length
+      ? reviewView!.current!.releases.map(row => ({ label: row.target, title: row.note, done: row.status === "succeeded" }))
+      : [{ label: "배포·공개 대상", done: false }], cycle === "result"),
   };
-  const flowAction: Record<CycleStep, string> = { design: "설계 화면 열기", build: "구현 화면 열기", test: "테스트 화면 열기", review: "설계에 반영하기", result: "결과 보기" };
+  const flowAction: Record<CycleStep, string> = { design: "설계 화면 열기", build: "구현 화면 열기", test: "테스트 화면 열기", review: "Review 결정하기", result: "배포·공개 상태 보기" };
   const prdLines = (n: number) => prd?.find(section => section.n === n)?.lines.map(line => line.text) ?? [];
 
   function chooseMain(next: MainView) { setMainView(next); try { localStorage.setItem("pb-main-view", next); } catch { /* 화면 전환은 유지한다. */ } }
@@ -262,8 +278,8 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
     {error ? <p className="flow-error">{error}</p> : null}
 
     {mainView === "dashboard" ? <div key={`dashboard:${project}`} className="main-dashboard-grid">
-        <section className={`main-card main-flow is-${cycleState(flowSelected, cycle)}`}><header className="main-flow-head"><h3>Workflow</h3>{flowSelected === "review" ? <button type="button" className="flow-btn eval-review-open" onClick={() => setEvalsOpen(true)}>평가 결과 받기</button> : null}{timing?.measured ? <span className={`task-timing${timing.over.length ? " is-over" : ""}`} title={timing.over.length ? timing.over.map(turn => `${turn.title} · ${Math.round(turn.ms / 60_000)}분${turn.endAt ? "" : " · 아직 결과 없음"}`).join("\n") : "최근 7일, 세션에 맡긴 일이 모두 1시간 안에 결과를 냈다"}>{timing.over.length ? `1시간 넘김 ${timing.over.length}건` : `맡긴 일 ${timing.measured}건 · 1시간 안`}</span> : null}</header>
-          <ProjectCycleFlow stages={workspace?.stages ?? []} steps={cycleSteps} selected={flowSelected} onSelect={setFlowPick} />
+        <section className={`main-card main-flow is-${cycleState(flowSelected, cycle)}`}><header className="main-flow-head"><h3>Workflow</h3>{flowSelected === "review" ? <><button type="button" className="flow-btn eval-review-open" onClick={() => setEvalsOpen(true)}>평가 결과 받기</button><button type="button" className="flow-btn" onClick={() => setReviewOpen(true)}>Review 결정</button></> : null}{flowSelected === "result" ? <button type="button" className="flow-btn eval-review-open" onClick={() => setReviewOpen(true)}>배포·공개 상태</button> : null}{timing?.measured ? <span className={`task-timing${timing.over.length ? " is-over" : ""}`} title={timing.over.length ? timing.over.map(turn => `${turn.title} · ${Math.round(turn.ms / 60_000)}분${turn.endAt ? "" : " · 아직 결과 없음"}`).join("\n") : "최근 7일, 세션에 맡긴 일이 모두 1시간 안에 결과를 냈다"}>{timing.over.length ? `1시간 넘김 ${timing.over.length}건` : `맡긴 일 ${timing.measured}건 · 1시간 안`}</span> : null}</header>
+          <ProjectCycleFlow stages={workspace?.stages ?? []} review={reviewOutcome} steps={cycleSteps} selected={flowSelected} onSelect={setFlowPick} />
           <CycleTaskTable key={`${project}:${flowSelected}`} project={project} step={flowSelected} steps={cycleSteps[flowSelected]} action={flowAction[flowSelected]} onAction={() => openCycle(flowSelected)} />
         </section>
       <TodoPane key={`tasks:${project}`} project={project} revision={revision} suggestions={todoSuggestions} focusTodo={focusTodo} />
@@ -280,6 +296,7 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
       </div>
     </div>}
     {evalsOpen ? <EvalReviewPanel key={`evals:${project}`} project={project} readOnly={readOnly} guided={actionRequest?.action.target.kind === "evals"} onRecorded={() => { onActionDone(); setTick(n => n + 1); }} onClose={() => setEvalsOpen(false)} onOpenPlace={place => { const location = workLocation(project, place); if (location) void onContinue({ kind: "place", location, label: "이어하기", title: WORK_PLACES[place] }); }} /> : null}
+    {reviewOpen ? <ReviewDecisionPanel key={`review:${project}`} project={project} readOnly={readOnly} onClose={() => setReviewOpen(false)} onSaved={next => { setReviewOpen(false); setFlowPick(next); setTick(value => value + 1); if (next === "design") onOpenStage("design"); }} /> : null}
     {repoOpen ? <div className="main-repo" role="dialog" aria-modal="true" aria-label="폴더 · 문서"><header><h3>폴더 · 문서</h3><button type="button" className="flow-btn" onClick={() => setRepoOpen(false)}>닫기</button></header>{repo}</div> : null}
   </div>;
 }

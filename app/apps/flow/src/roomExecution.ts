@@ -11,7 +11,7 @@ import {
 } from "@patchbay/core";
 import type { LangGraphPort } from "./langgraphAdapter.js";
 import { findInterrupt } from "./threadView.js";
-import { defaultRoomRunner, resolveRoomBin, isRoomRunning, type RoomRunner } from "./roomHost.js";
+import { defaultRoomRunner, resolveRoomBin, isRoomRunning, ROOM_TURN_TIMEOUT_MS, ROOM_ACT_TIMEOUT_MS, type RoomRunner } from "./roomHost.js";
 import { ROOM_WORKFLOW_SOURCE } from "./roomWorkflowTemplate.js";
 
 type Pending = RoomWorkflowRequest;
@@ -109,9 +109,10 @@ export function createRoomExecutionHost(studioHome: string, deps: {
     if (!bin) throw new Error(`${member.speaker} 실행 파일이 없다.`);
     if (stage === "act" && ex.allowEdits && !["claude-code", "codex"].includes(member.speaker)) throw new Error("편집 수행은 권한을 제한할 수 있는 Claude 또는 Codex에 배정한다.");
     if (member.effort && !["claude-code", "codex"].includes(member.speaker)) throw new Error("이 공급자는 강도 전달을 지원하지 않는다. 강도를 모델 기본으로 설정한다.");
+    const edit = stage === "act" && ex.allowEdits;
     return (deps.runner ?? defaultRoomRunner)({ speaker: member.speaker, model: member.model, role: member.role,
-      ...(member.effort ? { effort: member.effort } : {}), execution: stage === "act" && ex.allowEdits ? "edit" : "read",
-      bin, prompt, cwd, timeoutMs: 180000 });
+      ...(member.effort ? { effort: member.effort } : {}), execution: edit ? "edit" : "read",
+      bin, prompt, cwd, timeoutMs: edit ? ROOM_ACT_TIMEOUT_MS : ROOM_TURN_TIMEOUT_MS });
   }
   async function perform(alias: string, roomId: string, ex: RoomExecution, p: Pending, values: Record<string, unknown>) {
     const messages = (await readRoom(studioHome, alias, roomId))?.messages ?? [];

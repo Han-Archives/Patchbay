@@ -150,11 +150,9 @@ export function UsePane({
                     <span className={`use-status is-${e.status}`}>{e.status}</span>
                     <span className="use-what">
                       {e.input.length ? <em>들어옴: {e.input.join(", ")}</em> : null}
-                      {e.worked.length ? (
-                        e.worked.map((n) => <code key={n}>{n}</code>)
-                      ) : (
-                        <small>할 일 없이 지나감</small>
-                      )}
+                      {e.worked.map((n) => <code key={n}>{n}</code>)}
+                      {e.skipped.length ? <small>값 변화 없음: {e.skipped.join(", ")}</small> : null}
+                      {!e.worked.length && !e.skipped.length ? <small>지난 노드 없음</small> : null}
                     </span>
                     <small className="use-ms">{span(e.startedAt, e.endedAt)}</small>
                   </li>

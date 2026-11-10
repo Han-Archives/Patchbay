@@ -19,6 +19,7 @@ const DEFAULT_SNAPSHOT: LlmQuotaSnapshot = {
   caps: {
     "claude-code": { sessionTokens: 220_000, weeklyTokens: 2_000_000 },
     codex: { sessionTokens: 150_000, weeklyTokens: 1_000_000 },
+    gemini: { sessionTokens: 200_000, weeklyTokens: 1_500_000 },
   },
   providers: [
     {
@@ -38,12 +39,24 @@ const DEFAULT_SNAPSHOT: LlmQuotaSnapshot = {
       provider: "codex",
       code: "CX",
       label: "Codex CLI",
-      sub: "codex · gpt-5.4 / o3",
+      sub: "codex · GPT-6 계열",
       estimated: false,
       hpPct: 100,
       tone: "ok",
       session: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 150_000, remainingPct: 100, tone: "ok", turns: 0, recoverInMinutes: null },
       weekly: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 1_000_000, remainingPct: 100, tone: "ok", turns: 0, costUsd: 0 },
+      exhausted: null,
+    },
+    {
+      provider: "gemini",
+      code: "GE",
+      label: "Gemini CLI",
+      sub: "gemini · 2.5 pro / 3.5 flash",
+      estimated: false,
+      hpPct: 100,
+      tone: "ok",
+      session: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 200_000, remainingPct: 100, tone: "ok", turns: 0, recoverInMinutes: null },
+      weekly: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 1_500_000, remainingPct: 100, tone: "ok", turns: 0, costUsd: 0 },
       exhausted: null,
     },
   ],

@@ -25,6 +25,7 @@ import type { ActionRequest } from "./userAction.js";
 import { useStageActionCue } from "./UserActionGuide.js";
 import { LlmHealthRail } from "./LlmHealthRail.js";
 import { ServerRestartRail } from "./ServerRestartRail.js";
+import { projectInRail } from "./workspaceContract.js";
 import { WorkspaceHome } from "./WorkspaceHome.js";
 import { useChatLayout } from "./useChatLayout.js";
 import {
@@ -272,8 +273,8 @@ function WorkspaceApp({ readOnly }: { readOnly: boolean }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const visibleProjects = (workspace?.projects ?? []).filter((item) => !item.hidden);
-  const hiddenProjects = (workspace?.projects ?? []).filter((item) => item.hidden);
+  const visibleProjects = (workspace?.projects ?? []).filter(projectInRail);
+  const hiddenProjects = (workspace?.projects ?? []).filter((item) => item.hidden && (item.lifecycle ?? "active") === "active");
 
   // 숨긴 프로젝트가 골라져 있으면 보이는 첫 프로젝트로 옮긴다 — 레일에 없는 것을 띄워 두지 않는다.
   useEffect(() => {
@@ -379,7 +380,7 @@ function WorkspaceApp({ readOnly }: { readOnly: boolean }) {
       <div ref={chatLayout.ref} className={`main-col${chatLayout.expanded ? " is-chat-expanded" : ""}`} style={{ "--chat-width": `${chatLayout.width}px` } as CSSProperties}>
 
         <main className="pane" data-pane={place}>
-          {place === "home" ? <WorkspaceHome revision={revision + roomRevision} readOnly={readOnly} onAdd={() => setAdding(true)} onOpenProject={pickProject} onOpenTest={alias => { pickProject(alias); setPlace("test"); }} onOpenTodo={(alias, id) => { pickProject(alias); setTodoFocus({ alias, id, nonce: ++actionNonce.current }); }} /> : null}
+          {place === "home" ? <WorkspaceHome onChanged={() => setRevision(n => n + 1)} revision={revision + roomRevision} readOnly={readOnly} onAdd={() => setAdding(true)} onOpenProject={pickProject} onOpenTest={alias => { pickProject(alias); setPlace("test"); }} onOpenTodo={(alias, id) => { pickProject(alias); setTodoFocus({ alias, id, nonce: ++actionNonce.current }); }} /> : null}
           {error ? <p>{error}</p> : null}
           {!error && !shell ? <p>불러오는 중</p> : null}
           {place !== "home" && shell && !hasProjects ? (
@@ -535,6 +536,7 @@ function PlaceBody({
         revision={revision}
         onOpenFile={onOpenFile}
         onGoBuild={() => onOpenStage("build")}
+        onAdopted={onWorkspaceChanged}
         consultRequest={consultRequest}
         onConsultSent={onConsultSent}
         actionRequest={actionRequest}
@@ -611,6 +613,7 @@ function DesignPane({
   revision,
   onOpenFile,
   onGoBuild,
+  onAdopted,
   consultRequest,
   onConsultSent,
   actionRequest,
@@ -620,6 +623,7 @@ function DesignPane({
   revision: number;
   onOpenFile: (path: string) => void;
   onGoBuild: () => void;
+  onAdopted: () => void;
   consultRequest?: string;
   onConsultSent: () => void;
   actionRequest?: ActionRequest;
@@ -670,9 +674,10 @@ function DesignPane({
             setTab("consult");
           }}
           onGoBuild={onGoBuild}
+          onAdopted={onAdopted}
         />
       ) : (
-        <IrPane project={project} revision={revision} onOpenFile={onOpenFile} onGoBuild={onGoBuild} />
+        <IrPane project={project} revision={revision} onOpenFile={onOpenFile} onGoBuild={onGoBuild} onAdopted={onAdopted} />
       )}
     </>
   );

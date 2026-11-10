@@ -26,6 +26,7 @@ import { runProgressWrite } from "./commands/progressWrite.js";
 import { runTodo } from "./commands/todo.js";
 import { runRule } from "./commands/rule.js";
 import { runProjectAdd } from "./commands/projectAdd.js";
+import { runProjectPort } from "./commands/projectPort.js";
 import { runProjectNew } from "./commands/projectNew.js";
 import { runProjectTriage } from "./commands/projectTriage.js";
 import { runQuotaStatusline } from "./commands/quotaStatusline.js";
@@ -156,6 +157,16 @@ project
   .option("--json", "machine-readable output")
   .action(async (alias, opts) => {
     process.exitCode = await runAction(() => runProjectNew(alias, opts));
+  });
+
+project
+  .command("port")
+  .description("Set the port of a project's own langgraph dev server (one port per project)")
+  .argument("<alias>", "registered project alias")
+  .argument("<port>", "port number (1024-65535)")
+  .option("--json", "machine-readable output")
+  .action(async (alias, port, opts) => {
+    process.exitCode = await runAction(() => runProjectPort(alias, port, opts));
   });
 
 project

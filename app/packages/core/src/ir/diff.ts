@@ -46,10 +46,16 @@ export function diffIr(current: Ir, proposed: Ir): IrDiff {
     if (added.length || removed.length || changed.length) sections.push({ section, added, removed, changed });
   }
 
-  // 엣지와 추적 표에는 id가 없다 — 줄 자체가 정체성이라 개수로만 센다.
-  for (const name of ["edges", "requirementLinks"] as const) {
-    const before = new Set(current[name].map((entry) => JSON.stringify(entry)));
-    const after = new Set(proposed[name].map((entry) => JSON.stringify(entry)));
+  // 나머지 칸은 이름을 늘어놓지 않고 스키마 키를 모두 훑는다 — 새 칸이 생겨도 비교에서 빠지지 않는다.
+  const handled = new Set<string>([...IDENTIFIED, "schemaVersion", "version", "project", "graph", "goal", "why", "done"]);
+  const rest = [...new Set([...Object.keys(current), ...Object.keys(proposed)])].filter((key) => !handled.has(key));
+  const record = (ir: Ir, key: string) => (ir as Record<string, unknown>)[key];
+  const lists = rest.filter((key) => Array.isArray(record(current, key)) || Array.isArray(record(proposed, key)));
+
+  // 엣지·추적 표·제약 같은 목록에는 id가 없다 — 줄 자체가 정체성이라 개수로만 센다.
+  for (const name of lists) {
+    const before = new Set(((record(current, name) ?? []) as unknown[]).map((entry) => JSON.stringify(entry)));
+    const after = new Set(((record(proposed, name) ?? []) as unknown[]).map((entry) => JSON.stringify(entry)));
     const added = [...after].filter((key) => !before.has(key)).length;
     const removed = [...before].filter((key) => !after.has(key)).length;
     if (added || removed) {
@@ -63,6 +69,9 @@ export function diffIr(current: Ir, proposed: Ir): IrDiff {
   }
   if (JSON.stringify(current.why) !== JSON.stringify(proposed.why)) scalars.push("why: 바뀜 — 1.0이 바뀌면 전부 무효다");
   if (JSON.stringify(current.done) !== JSON.stringify(proposed.done)) scalars.push("done: 바뀜");
+  for (const key of rest.filter((key) => !lists.includes(key))) {
+    if (JSON.stringify(record(current, key)) !== JSON.stringify(record(proposed, key))) scalars.push(`${key}: 바뀜`);
+  }
 
   return { sections, scalars, identical: sections.length === 0 && scalars.length === 0 };
 }

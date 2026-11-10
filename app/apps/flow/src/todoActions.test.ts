@@ -2,10 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { readAgents, readRoom, readRoomMeta, readTodos, readTodoHistory, readTrash, todosPath, registerProject, writeAgents, writeProjectRule, writeTodos } from "@patchbay/core";
+import { appendRoomMessage, readAgents, readRoom, readRoomMeta, readTodos, readTodoHistory, readTrash, todosPath, registerProject, writeAgents, writeProjectRule, writeTodos } from "@patchbay/core";
 import { applyTodoAction } from "./todoActions.js";
 import { createFlowApp } from "./server.js";
-import { completeRoomTodo, roomReadView, saveRoomCast, sendRoomTurn } from "./roomHost.js";
+import { completeRoomTodo, openNextTodoRoom, roomReadView, saveRoomCast, sendRoomTurn } from "./roomHost.js";
 
 async function setup() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "pb-todo-actions-"));
@@ -121,6 +121,71 @@ describe("할일 변경", () => {
     expect((await readRoom(home, "demo", own.roomId!))?.messages.at(-1)).toMatchObject({ role: "system", kind: "done", next: { roomId: todos.find(row => row.id === "b")!.roomId, title: "다음 주제" } });
     expect((await roomReadView(home, "demo", own.roomId!))?.todo).toBeNull();
     expect(await completeRoomTodo(home, { alias: "demo", roomId: own.roomId! }, now)).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("다른 할일의 방에서 작업을 완료해도 다음 할일이 자기 방 링크가 되지 않는다", async () => {
+    const home = await setup();
+    await writeTodos(home, "demo", [{ id: "b", title: "다음 주제", done: false, at: now.toISOString() }]);
+    const own = await applyTodoAction(home, "demo", { action: "room", id: "b" }, () => false, now);
+    await saveRoomCast(home, { alias: "demo", roomId: own.roomId!, members: [{ speaker: "codex", model: "", role: "작업한다" }] });
+    await writeTodos(home, "demo", [{ id: "a", title: "현재 작업", done: false, at: now.toISOString(), roomId: own.roomId }, ...(await readTodos(home, "demo"))]);
+    const sent = await sendRoomTurn(home, { alias: "demo", roomId: own.roomId!, text: "현재 작업 완료", round: "talk" }, { bin: "mock", now: () => now, snapshot: async () => null, runner: async () => {
+      const file = todosPath(home, "demo");
+      const raw = JSON.parse(fs.readFileSync(file, "utf8")); raw.todos.find((row: { id: string }) => row.id === "a").done = true;
+      fs.writeFileSync(file, JSON.stringify(raw));
+      return { ok: true, text: "끝냈습니다", ms: 1 };
+    } });
+    if (!sent.ok) throw new Error(sent.error);
+    await sent.done;
+    const next = (await readTodos(home, "demo")).find(row => row.id === "b")!;
+    expect(next.roomId).not.toBe(own.roomId);
+    expect((await readRoom(home, "demo", own.roomId!))?.messages.at(-1)).toMatchObject({ kind: "done", next: { roomId: next.roomId, todoId: "b" } });
+    expect((await roomReadView(home, "demo", next.roomId!))?.todo?.id).toBe("b");
+  });
+
+  it("예전에 생성한 자기 방 링크는 클릭 때 별도 방으로 복구하고 반복해서 열어도 재사용한다", async () => {
+    const home = await setup();
+    await writeTodos(home, "demo", [{ id: "b", title: "다음 주제", done: false, at: now.toISOString() }]);
+    const own = await applyTodoAction(home, "demo", { action: "room", id: "b" }, () => false, now);
+    await saveRoomCast(home, { alias: "demo", roomId: own.roomId!, members: [{ speaker: "codex", model: "", role: "검토한다", effort: "medium" }] });
+    const message = await appendRoomMessage(home, "demo", own.roomId!, { role: "system", kind: "done", text: "완료", next: { roomId: own.roomId!, title: "다음 주제" } }, now);
+    const original = (await readRoom(home, "demo", own.roomId!))!.messages;
+    const app = createFlowApp({ studioHome: home });
+    try {
+      const response = await app.request("/api/room/next", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ alias: "demo", roomId: own.roomId, seq: message.seq }) });
+      expect(response.status).toBe(200);
+      const opened = await response.json() as { roomId: string };
+      expect(opened.roomId).not.toBe(own.roomId);
+      expect((await roomReadView(home, "demo", opened.roomId))?.todo).toEqual({ id: "b", title: "다음 주제" });
+      expect((await readRoomMeta(home, "demo", opened.roomId)).members).toMatchObject([{ speaker: "codex", effort: "medium" }]);
+      expect(await openNextTodoRoom(home, { alias: "demo", roomId: own.roomId!, seq: message.seq })).toMatchObject({ ok: true, roomId: opened.roomId });
+      expect((await readRoom(home, "demo", own.roomId!))!.messages).toEqual(original);
+    } finally { await app.close(); }
+  });
+
+  it("오래된 다음 할일이 끝났으면 현재 미완료 항목을 열고 남은 항목이 없으면 이유를 알린다", async () => {
+    const home = await setup();
+    await writeTodos(home, "demo", [{ id: "b", title: "끝난 다음 주제", done: true, at: now.toISOString() }, { id: "paused", title: "보류", inactive: true, done: false, at: now.toISOString() }, { id: "c", title: "지금 할 주제", done: false, at: now.toISOString() }]);
+    const own = await saveRoomCast(home, { alias: "demo", members: [] });
+    if (!own.ok) throw new Error(own.error);
+    const message = await appendRoomMessage(home, "demo", own.roomId, { role: "system", kind: "done", text: "완료", next: { roomId: "deleted-room", title: "끝난 다음 주제", todoId: "b" } }, now);
+    const opened = await openNextTodoRoom(home, { alias: "demo", roomId: own.roomId, seq: message.seq });
+    expect(opened).toMatchObject({ ok: true, todoId: "c", title: "지금 할 주제" });
+    await writeTodos(home, "demo", (await readTodos(home, "demo")).map(row => ({ ...row, done: true })));
+    expect(await openNextTodoRoom(home, { alias: "demo", roomId: own.roomId, seq: message.seq })).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("남은 할일이 없습니다") });
+  });
+
+  it("완료 안내가 아닌 메시지나 잘못된 번호로는 다음 방을 만들지 않는다", async () => {
+    const home = await setup();
+    await writeTodos(home, "demo", [{ id: "a", title: "아직 할 주제", done: false, at: now.toISOString() }]);
+    const own = await applyTodoAction(home, "demo", { action: "room", id: "a" }, () => false, now);
+    expect(await openNextTodoRoom(home, { alias: "demo", roomId: own.roomId!, seq: 0 })).toMatchObject({ ok: false, status: 404 });
+    const app = createFlowApp({ studioHome: home });
+    try {
+      const response = await app.request("/api/room/next", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ alias: "demo", roomId: own.roomId, seq: -1 }) });
+      expect(response.status).toBe(400);
+    } finally { await app.close(); }
+    expect((await readTodos(home, "demo"))[0]?.roomId).toBe(own.roomId);
   });
 
   it("대화방은 어떤 LLM이든 프로젝트 규칙을 프롬프트로 받고, 이름을 댄 요청 규칙은 본문까지 받는다", async () => {

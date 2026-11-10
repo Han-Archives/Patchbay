@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   appendConsultMessage,
   appendRoomMessage,
+  detectQuotaLimitError,
   loadLlmQuotaSnapshot,
   recordClaudeRateLimits,
   readClaudeRateLimits,
@@ -327,5 +328,10 @@ describe("llmQuotaStore", () => {
     expect(claude.session.remainingPct).toBe(0);
     expect(claude.tone).toBe("bad");
     expect(claude.exhausted?.reason).toContain("5시간");
+  });
+
+  it("treats Gemini CLI's daily quota message as a limit", () => {
+    expect(detectQuotaLimitError("Gemini — You have exhausted your daily quota on this model.").isLimit).toBe(true);
+    expect(detectQuotaLimitError("Gemini — This model is no longer available to new users.").isLimit).toBe(false);
   });
 });

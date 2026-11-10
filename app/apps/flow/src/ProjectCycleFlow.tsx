@@ -5,8 +5,8 @@ import { CANVAS_MIN_ZOOM, RefitOnChange } from "./RefitOnChange.js";
 import type { StageState } from "./workspaceContract.js";
 
 /**
- * Patchbay의 고리 — 설계 → 구현(LangGraph) → 테스트 → 검토. 검토에서 반려되면 설계로 돌아가고, 승인되면 결과로 간다
- * (사용자 결정 2026-10-15 — 셋째 단계 이름을 테스트로, 승인되면 결과). 승인 · 반려를 기록하는 검토 화면은 아직 없다.
+ * Patchbay의 고리 — 설계 → 구현(LangGraph) → 테스트 → Review. 보완이 필요하면 설계로 돌아가고, 없으면 결과로 간다
+ * (사용자 결정 2026-10-15 — 셋째 단계 이름을 테스트로, 보완 없음이면 결과).
  * 지식 그래프 · 문서 호출은 단계가 아니라 도구라 여기 넣지 않는다 (사용자 정리 2026-10-12).
  * 단계마다 고유 색을 쓰고 완료는 초록 점, 현재는 강조 테두리, 대기는 점선으로 구별한다.
  */
@@ -16,7 +16,7 @@ export interface SubStep { label: string; title?: string; state: StepState }
 
 export const CYCLE_LABEL: Record<CycleStep, string> = { design: "설계", build: "구현", test: "테스트", review: "Review", result: "결과" };
 
-/** 칸마다 들어오는 · 나가는 연결점. 검토는 나가는 길이 둘(승인 → 결과, 반려 → 설계)이라 연결점에 이름을 붙인다. */
+/** 칸마다 들어오는 · 나가는 연결점. Review는 나가는 길이 둘(보완 없음 → 결과, 보완 필요 → 설계)이라 연결점에 이름을 붙인다. */
 const LAYOUT: { id: CycleStep; x: number; y: number; targets: { id: string; pos: Position }[]; sources: { id: string; pos: Position }[] }[] = [
   { id: "design", x: 0, y: 0, targets: [{ id: "in", pos: Position.Bottom }], sources: [{ id: "out", pos: Position.Right }] },
   { id: "build", x: 240, y: 0, targets: [{ id: "in", pos: Position.Left }], sources: [{ id: "out", pos: Position.Right }] },
@@ -35,8 +35,10 @@ function CycleNode({ data }: NodeProps) {
 }
 const NODE_TYPES = { cycle: CycleNode };
 
-/** 세 단계 중 처음으로 끝나지 않은 곳. 모두 지났으면 검토 차례다. 결과는 검토에서 승인된 뒤에만 — 아직 승인 기록이 없다. */
-export function cycleCurrent(stages: StageState[]): CycleStep {
+/** 세 단계 중 처음으로 끝나지 않은 곳. 모두 지났으면 Review 차례다. 저장된 결정이 있으면 설계 또는 결과로 전이한다. */
+export function cycleCurrent(stages: StageState[], review?: "revise" | "result" | null): CycleStep {
+  if (review === "revise") return "design";
+  if (review === "result") return "result";
   for (const id of ["design", "build", "test"] as const) {
     const stage = stages.find((row) => row.id === id);
     if (!stage || stage.tone !== "done") return id;
@@ -61,41 +63,42 @@ export function markSteps(items: { label: string; title?: string; done: boolean 
   });
 }
 
-/** 고리의 선 — 설계 → 구현 → 테스트 → Review, Review에서 승인 → 결과 · 반려 → 설계. */
-export function cycleEdges(current: CycleStep) {
+/** 고리의 선 — 설계 → 구현 → 테스트 → Review, Review에서 보완 없음 → 결과 · 보완 필요 → 설계. */
+export function cycleEdges(current: CycleStep, review?: "revise" | "result" | null) {
   const arrow = { type: MarkerType.ArrowClosed, width: 14, height: 14 };
   const edge = (id: string, source: CycleStep, target: CycleStep, label: string, back: boolean, sourceHandle = "out") => ({
     id, source, target, sourceHandle, targetHandle: "in", label,
     markerEnd: { ...arrow, color: target === current && !back ? `var(--stage-${target})` : "var(--graph-line)" },
-    // 지금 단계로 들어가는 앞길만 흐르게 — 어디로 가는 중인지 눈에 띈다. 반려 선은 흐르지 않는다: 반려 기록이 없어
-    // 첫 바퀴의 설계에서도 Review → 설계가 흐르는 것처럼 보였다 (사용자 요청 2026-10-18).
-    animated: target === current && !back,
-    className: `cycle-edge to-${target}${back ? " is-back" : ""}${target === current && !back ? " is-live" : ""}`,
+    // 지금 단계로 들어가는 앞길만 흐르게 — 어디로 가는 중인지 눈에 띈다. 보완 결정 전에는 뒤 선을 흐르게 하지 않아
+    // 첫 바퀴의 설계에서도 Review → 설계가 흐르는 것처럼 보이지 않게 한다 (사용자 요청 2026-10-18).
+    animated: target === current && (!back || review === "revise"),
+    className: `cycle-edge to-${target}${back ? " is-back" : ""}${target === current && (!back || review === "revise") ? " is-live" : ""}`,
     ...(back ? { type: "smoothstep" } : {}),
   });
   return [
     edge("e1", "design", "build", "구체화", false),
     edge("e2", "build", "test", "실행", false),
     edge("e3", "test", "review", "결과 확인", false),
-    edge("e4", "review", "design", "반려", true, "reject"),
-    edge("e5", "review", "result", "승인", false, "approve"),
+    edge("e4", "review", "design", "보완 필요", true, "reject"),
+    edge("e5", "review", "result", "보완 없음", false, "approve"),
   ];
 }
 
-export function ProjectCycleFlow({ stages, steps, selected, onSelect }: {
+export function ProjectCycleFlow({ stages, review, steps, selected, onSelect }: {
   stages: StageState[];
+  review?: "revise" | "result" | null;
   steps: Record<CycleStep, SubStep[]>;
   selected: CycleStep;
   onSelect: (step: CycleStep) => void;
 }) {
-  const current = cycleCurrent(stages);
+  const current = cycleCurrent(stages, review);
   const nodes = LAYOUT.map((place) => {
     const state = cycleState(place.id, current);
     const stage = place.id === "review" || place.id === "result" ? undefined : stages.find((row) => row.id === place.id);
     const list = steps[place.id];
     const doneCount = list.filter((s) => s.state === "done").length;
-    const status = place.id === "review" ? (state === "now" ? "테스트를 마쳤다 · 승인 또는 반려" : "테스트 뒤에 한다")
-      : place.id === "result" ? "Review에서 승인되면 여기로"
+    const status = place.id === "review" ? (review === "revise" ? "보완 결정 · 설계로" : review === "result" ? "보완 없음 결정" : state === "now" ? "보완 여부를 결정한다" : "테스트 뒤에 한다")
+      : place.id === "result" ? (review === "result" ? "배포·공개 상태 확인" : "Review에서 보완 없음이면")
       : stage?.status ?? "기록 없음";
     return {
       id: place.id,
@@ -118,7 +121,7 @@ export function ProjectCycleFlow({ stages, steps, selected, onSelect }: {
       className: `cycle-node is-${place.id} is-${state}${place.id === selected ? " is-selected" : ""}`,
     };
   });
-  const edges = cycleEdges(current);
+  const edges = cycleEdges(current, review);
   return (
     <div className="cycle-canvas" aria-label="프로젝트 Workflow">
       <ReactFlowProvider>

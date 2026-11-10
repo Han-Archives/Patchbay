@@ -6,7 +6,7 @@ import { CheckRepoActions, simpleGit } from "simple-git";
 import YAML from "yaml";
 import { randomUUID } from "node:crypto";
 import { withFileLock } from "../rooms/store.js";
-import { studioSchema, type Studio, type StudioRegisteredProject } from "../types/studio.js";
+import { projectLifecycleSchema, studioRegisteredProjectSchema, studioSchema, type ProjectLifecycle, type Studio, type StudioRegisteredProject } from "../types/studio.js";
 
 /**
  * Studio-home persistence (spec Phase 3): everything that reads or writes
@@ -161,6 +161,32 @@ export async function setProjectHidden(studioHome: string, alias: string, hidden
       return hidden ? { ...rest, hidden: true } : rest;
     });
     const updated: Studio = { ...studio, projects };
+    await writeStudio(studioHome, updated);
+    return updated;
+  });
+}
+
+/** 프로젝트 상태를 보관한다. 숨김 여부와 독립적이며 등록·기록을 유지한다. */
+export async function setProjectLifecycle(studioHome: string, alias: string, lifecycle: ProjectLifecycle): Promise<Studio> {
+  const state = projectLifecycleSchema.parse(lifecycle);
+  return withFileLock(studioFilePath(studioHome), async () => {
+    const studio = await readStudio(studioHome);
+    if (!studio.projects.some(project => project.alias === alias)) throw new Error(`No project registered with alias "${alias}".`);
+    const updated: Studio = { ...studio, projects: studio.projects.map(project => project.alias === alias ? { ...project, lifecycle: state } : project) };
+    await writeStudio(studioHome, updated);
+    return updated;
+  });
+}
+
+/** 프로젝트의 그래프 서버 포트를 정한다. 다른 프로젝트가 쓰는 포트는 거절한다 — 나누려고 두는 칸이다. */
+export async function setProjectLangGraphPort(studioHome: string, alias: string, port: number): Promise<Studio> {
+  const parsed = studioRegisteredProjectSchema.shape.langgraphPort.unwrap().parse(port);
+  return withFileLock(studioFilePath(studioHome), async () => {
+    const studio = await readStudio(studioHome);
+    if (!studio.projects.some(project => project.alias === alias)) throw new Error(`No project registered with alias "${alias}".`);
+    const taken = studio.projects.find(project => project.alias !== alias && project.langgraphPort === parsed);
+    if (taken) throw new Error(`Port ${parsed} is already used by project "${taken.alias}".`);
+    const updated: Studio = { ...studio, projects: studio.projects.map(project => project.alias === alias ? { ...project, langgraphPort: parsed } : project) };
     await writeStudio(studioHome, updated);
     return updated;
   });
