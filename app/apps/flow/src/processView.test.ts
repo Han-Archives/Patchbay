@@ -17,7 +17,7 @@ describe("saveProjectProcess", () => {
     const result = await saveProjectProcess(studioHome, {
       alias: "demo",
       goal: "출시",
-      folders: ["docs/기획"],
+      folders: ["docs/planning"],
       steps: [{ label: "하나만" }],
     });
     expect(result.ok).toBe(false);
@@ -34,14 +34,14 @@ describe("saveProjectProcess", () => {
     const result = await saveProjectProcess(studioHome, {
       alias: "demo",
       goal: "빠른 출시",
-      folders: ["docs/기획", "lectures"],
+      folders: ["docs/planning", "lectures"],
       steps: [{ label: "오답 접수", bind: "intake" }, { label: "진단", bind: "diagnose" }, { label: "강의 조각" }],
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.process.configured).toBe(true);
     expect(result.process.steps.map((step) => step.id)).toEqual(["intake", "diagnose", "step-3"]);
-    expect(fs.existsSync(path.join(projectPath, "docs", "기획"))).toBe(true);
+    expect(fs.existsSync(path.join(projectPath, "docs", "planning"))).toBe(true);
     expect(fs.existsSync(path.join(projectPath, "lectures"))).toBe(true);
     const overlay = await readOverlay(studioHome, "demo");
     expect(overlay.process.goal).toBe("빠른 출시");
@@ -54,7 +54,7 @@ describe("saveProjectProcess", () => {
 });
 
 describe("addProcessStep", () => {
-  it("lets the first step stand alone and creates docs/절차", async () => {
+  it("lets the first step stand alone and creates docs/procedures", async () => {
     const studioHome = tmpDir("patchbay-process-studio-");
     const projectPath = tmpDir("patchbay-process-repo-");
     await ensureStudioInitialized(studioHome);
@@ -67,7 +67,7 @@ describe("addProcessStep", () => {
     expect(first.process.configured).toBe(true);
     expect(first.step.label).toBe("목표설계");
     expect(first.process.steps).toHaveLength(1);
-    expect(fs.existsSync(path.join(projectPath, "docs", "절차"))).toBe(true);
+    expect(fs.existsSync(path.join(projectPath, "docs", "procedures"))).toBe(true);
 
     const second = await addProcessStep(studioHome, { alias: "demo", label: "방향 비교", output: "diagram" });
     expect(second.ok).toBe(true);

@@ -12,7 +12,7 @@ import { progressSchema } from "../types/progress.js";
  *
  * 비우는 것: 요구 · 구현 기록(`progress.yaml` · `PROGRESS.md`), 결정(`overlay.decisions`).
  * 남기는 것: 스캔 결과(레포 상태 — 다시 스캔하면 갱신된다), 설계(IR · 초안 · 상담), 배치도, 기획 단계(`overlay.process` —
- * 레포의 `docs/기획` 에서 화면을 열 때마다 다시 채워지므로 여기서 비워도 돌아온다. 레포 문서는 사람의 것이라 건드리지 않는다).
+ * 레포의 `docs/planning` 에서 화면을 열 때마다 다시 채워지므로 여기서 비워도 돌아온다. 레포 문서는 사람의 것이라 건드리지 않는다).
  * 지우지 않는다 (원칙 16) — `archive/structure-<시각>/` 에 원본을 그대로 옮겨 둔다.
  */
 export interface ResetStructureResult {

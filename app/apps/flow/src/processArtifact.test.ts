@@ -122,7 +122,7 @@ describe("work log", () => {
         "",
         "| 단계 | 상태 | 작업 | 파일 |",
         "| --- | --- | --- | --- |",
-        "| 운영 원칙 | 완료 | 규칙 확정 | `docs/기획/방향.md` |",
+        "| 운영 원칙 | 완료 | 규칙 확정 | `docs/planning/방향.md` |",
         "| 2주차 · R·L | 진행 중 |  |  |",
         "| 3주차 · 시간 안에 완주 | 예정 |  |  |",
       ].join("\n"),
@@ -134,7 +134,7 @@ describe("work log", () => {
     expect(phases.get("운영 원칙")).toBe("done");
     expect(phases.get("3주차 · 시간 안에 완주")).toBe("idle");
     expect(phases.get("2주차 · R·L")).toBe("running");
-    expect(markdownFileRefs("`docs/기획/방향.md`")).toEqual(["docs/기획/방향.md"]);
+    expect(markdownFileRefs("`docs/planning/방향.md`")).toEqual(["docs/planning/방향.md"]);
   });
 });
 

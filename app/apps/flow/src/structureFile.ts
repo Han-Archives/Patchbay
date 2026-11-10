@@ -8,7 +8,7 @@ export type StructureResponse =
   | { status: "missing"; rel: string }
   | { status: "broken"; rel: string; error: string };
 
-/** 프로젝트 문서 폴더의 `기획/구조도.json`을 읽고 균형 검사 결과를 붙인다. 검사가 실패해도 그림은 보인다 — 어긋난 곳을 옆에 적는다. */
+/** 프로젝트 문서 폴더의 `planning/구조도.json`을 읽고 균형 검사 결과를 붙인다. 검사가 실패해도 그림은 보인다 — 어긋난 곳을 옆에 적는다. */
 export async function loadStructureModel(studioHome: string, alias: string): Promise<{ ok: true; body: StructureResponse } | { ok: false; status: 404; error: string }> {
   const project = (await readStudio(studioHome)).projects.find(row => row.alias === alias);
   if (!project) return { ok: false, status: 404, error: "등록된 프로젝트가 아닙니다." };

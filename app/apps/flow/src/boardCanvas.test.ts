@@ -24,7 +24,7 @@ describe("toBoardCanvas", () => {
 
   it("marks architecture items so the canvas can style the structure map", () => {
     const { nodes } = toBoardCanvas(
-      [{ id: "arch:structure", kind: "port", ref: "source:docs/기획/아키텍처.md", title: "아키텍처 구조", x: 24, y: 24 }],
+      [{ id: "arch:structure", kind: "port", ref: "source:docs/planning/아키텍처.md", title: "아키텍처 구조", x: 24, y: 24 }],
       [],
     );
     expect(nodes[0]?.className).toBe("board-node-port board-node-arch");

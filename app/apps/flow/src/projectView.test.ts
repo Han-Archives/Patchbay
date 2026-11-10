@@ -208,7 +208,7 @@ describe("loadProjectView", () => {
         "  configured: true",
         "  goal: 빠른 출시",
         "  folders:",
-        "    - docs/기획",
+        "    - docs/planning",
         "  steps:",
         "    - id: intake",
         "      label: 오답 접수",

@@ -20,7 +20,7 @@ export type { PlanHostKind, PlanHostStatus, PlanHostView as PlanHostState };
  * (등록부 `docs`, 기본 `docs`. Patchbay 자신은 `knowledge/patchbay` — 저장구조.md).
  */
 export function planPaths(docs: string = DEFAULT_PROJECT_DOCS) {
-  const dir = `${docs}/기획`;
+  const dir = `${docs}/planning`;
   return {
     dir,
     memory: `${dir}/기억.md`,

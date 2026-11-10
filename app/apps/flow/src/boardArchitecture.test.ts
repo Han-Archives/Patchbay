@@ -17,7 +17,7 @@ import {
 const SAMPLE = {
   title: "아키텍처 구조",
   nodes: [
-    { id: "structure", label: "아키텍처 구조", layer: "맵", ref: "docs/기획/아키텍처.md", detail: [["한 줄", "스튜디오"]] },
+    { id: "structure", label: "아키텍처 구조", layer: "맵", ref: "docs/planning/아키텍처.md", detail: [["한 줄", "스튜디오"]] },
     { id: "core", label: "커널", layer: "커널", ref: "dev/packages/core/src/index.ts", detail: [] },
   ],
   edges: [{ from: "structure", to: "core" }],
@@ -28,7 +28,7 @@ function tmpStudioHome(): string {
 }
 
 // Patchbay 자신의 아키텍처 맵은 비공개 기록층에 있다 — 공개 레포(파일 없음)에서는 이 두 시험을 건너뛴다.
-const REAL_ARCH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../workspace/records/patchbay/기획/아키텍처.json");
+const REAL_ARCH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../workspace/records/patchbay/planning/아키텍처.json");
 const HAS_REAL_ARCH = fs.existsSync(REAL_ARCH);
 
 describe("parseArchitectureMap", () => {
@@ -78,7 +78,7 @@ describe("placeArchitectureMap", () => {
   it("places arch: items and links from the project JSON", async () => {
     const studioHome = tmpStudioHome();
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), "patchbay-arch-repo-"));
-    fs.mkdirSync(path.join(repo, "docs", "기획"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "docs", "planning"), { recursive: true });
     fs.writeFileSync(path.join(repo, architectureRel()), JSON.stringify(SAMPLE));
     await ensureStudioInitialized(studioHome);
     await registerProject(studioHome, { alias: "demo", kind: "local_repo", path: repo });
@@ -97,7 +97,7 @@ describe("placeArchitectureMap", () => {
     ]);
     expect(board.items[0]).toMatchObject({
       kind: "port",
-      ref: "source:docs/기획/아키텍처.md",
+      ref: "source:docs/planning/아키텍처.md",
       title: "아키텍처 구조",
     });
     expect(board.links).toEqual([
@@ -130,7 +130,7 @@ describe("placeArchitectureMap", () => {
   it("POST /api/board/architecture writes the same board", async () => {
     const studioHome = tmpStudioHome();
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), "patchbay-arch-http-"));
-    fs.mkdirSync(path.join(repo, "docs", "기획"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "docs", "planning"), { recursive: true });
     fs.writeFileSync(path.join(repo, architectureRel()), JSON.stringify(SAMPLE));
     await ensureStudioInitialized(studioHome);
     await registerProject(studioHome, { alias: "demo", kind: "local_repo", path: repo });

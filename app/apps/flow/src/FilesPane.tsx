@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Markdown } from "./ProjectLogPane.js";
 
 /**
- * 왼쪽 바 「폴더 · 문서」 — 편집기형 (사용자 결정 2026-10-16, 시안 `절차/폴더문서-편집기형-시안_20261016_v1`).
+ * 왼쪽 바 「폴더 · 문서」 — 편집기형 (사용자 결정 2026-10-16, 시안 `procedures/폴더문서-편집기형-시안_20261016_v1`).
  * 루트는 그 프로젝트의 기록 폴더(`workspace/projects/<alias>`)이고 다른 프로젝트는 보이지 않는다.
  * 트리 · 파일 탭 · 편집할 때 「원문 | 미리보기」. 고칠 수 있는지는 서버의 편집 등급이 정한다.
  */

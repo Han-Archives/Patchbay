@@ -38,7 +38,7 @@ const sections: AtlasSectionsView = {
   wiresWithoutPatch: [
     wire("skill:skills/next-slot/SKILL.md", "source:docs/자료/유형.md"),
     wire("skill:skills/study-day/SKILL.md", "source:docs/자료/유형.md"),
-    wire("skill:skills/study-day/SKILL.md", "source:docs/기획/실행.md"),
+    wire("skill:skills/study-day/SKILL.md", "source:docs/planning/실행.md"),
     wire("skill:skills/next-slot/SKILL.md", "source:drills/next-slot.md", "produces"),
   ],
 };
@@ -240,7 +240,7 @@ describe("focus mode", () => {
 
   it("a neighbourhood is the port plus whatever it cables to, either direction", () => {
     expect([...focusNeighbourhood(sections, STUDY)].sort()).toEqual(
-      [STUDY, "source:docs/기획/실행.md", TYPES].sort(),
+      [STUDY, "source:docs/planning/실행.md", TYPES].sort(),
     );
     // 유형.md is only ever a cable's target; the walk still finds its readers.
     expect([...focusNeighbourhood(sections, TYPES)].sort()).toEqual([NEXT, STUDY, TYPES].sort());

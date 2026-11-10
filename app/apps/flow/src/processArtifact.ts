@@ -3,7 +3,7 @@ import type { ProcessOutputView } from "./projectContract.js";
 
 /** 절차 산출물 폴더 — 프로젝트 문서 폴더(등록부 `docs`, 기본 `docs`) 아래 `절차`. */
 export function procedureDir(docs: string = DEFAULT_PROJECT_DOCS): string {
-  return `${docs}/절차`;
+  return `${docs}/procedures`;
 }
 export const CONSTITUTION_ID = "plan";
 export const CONSTITUTION_LABEL = "기획";

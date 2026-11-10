@@ -16,12 +16,12 @@ describe("plan host memory", () => {
     const root = tmpDir("patchbay-plan-docs-");
     const docs = "knowledge/patchbay";
     const prepared = await preparePlanHostSession(root, "plan-goal", "claude", "문서 폴더", docs);
-    expect(prepared.briefRel).toBe("knowledge/patchbay/기획/브리핑.md");
-    expect(fs.existsSync(path.join(root, "knowledge/patchbay/기획/기억.md"))).toBe(true);
+    expect(prepared.briefRel).toBe("knowledge/patchbay/planning/브리핑.md");
+    expect(fs.existsSync(path.join(root, "knowledge/patchbay/planning/기억.md"))).toBe(true);
     expect(fs.existsSync(path.join(root, "docs"))).toBe(false);
     const brief = fs.readFileSync(path.join(root, prepared.briefRel), "utf8");
-    expect(brief).toContain("knowledge/patchbay/기획/목표.md");
-    expect(brief).not.toContain("docs/기획");
+    expect(brief).toContain("knowledge/patchbay/planning/목표.md");
+    expect(brief).not.toContain("docs/planning");
   });
 
   it("writes 기억/대화/브리핑 so the next beat can continue", async () => {
@@ -33,7 +33,7 @@ describe("plan host memory", () => {
     expect(fs.existsSync(path.join(root, paths.thread))).toBe(true);
     expect(fs.readFileSync(path.join(root, paths.brief), "utf8")).toContain("빨리 출시");
 
-    fs.writeFileSync(path.join(root, "docs/기획/목표.md"), "# 목표\n\n목표: 빠른 출시\n", "utf8");
+    fs.writeFileSync(path.join(root, "docs/planning/목표.md"), "# 목표\n\n목표: 빠른 출시\n", "utf8");
     const files = await readPlanMemory(root);
     const brief = buildPlanBrief({ beatId: "plan-direction", files, note: "약점 루프로", resume: true });
     expect(brief).toContain("이어서");
@@ -65,13 +65,13 @@ describe("launchPlanHost", () => {
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(launched).toEqual(["cursor:docs/기획/브리핑.md:false"]);
+    expect(launched).toEqual(["cursor:docs/planning/브리핑.md:false"]);
     expect(result.resumed).toBe(false);
     expect(result.host.status).toBe("running");
-    expect(result.briefRel).toBe("docs/기획/브리핑.md");
-    expect(fs.existsSync(path.join(projectPath, "docs/기획/기억.md"))).toBe(true);
+    expect(result.briefRel).toBe("docs/planning/브리핑.md");
+    expect(fs.existsSync(path.join(projectPath, "docs/planning/기억.md"))).toBe(true);
 
-    fs.writeFileSync(path.join(projectPath, "docs/기획/목표.md"), "목표: 빠른 출시\n채택: 약점 루프\n", "utf8");
+    fs.writeFileSync(path.join(projectPath, "docs/planning/목표.md"), "목표: 빠른 출시\n채택: 약점 루프\n", "utf8");
     const again = await launchPlanHost(
       studioHome,
       { alias: "demo", stepId: "plan-direction", host: "claude" },
@@ -89,14 +89,14 @@ describe("launchPlanHost", () => {
     await ensureStudioInitialized(studioHome);
     await registerProject(studioHome, { alias: "demo", kind: "local_repo", path: projectPath });
     await writeOverlayIfAbsent(studioHome, "demo");
-    fs.mkdirSync(path.join(projectPath, "docs/기획"), { recursive: true });
+    fs.mkdirSync(path.join(projectPath, "docs/planning"), { recursive: true });
     fs.writeFileSync(
-      path.join(projectPath, "docs/기획/목표.md"),
+      path.join(projectPath, "docs/planning/목표.md"),
       ["# 목표", "", "| 항목 | 값 |", "| --- | --- |", "| 목표 | 6주 105점 |"].join("\n"),
       "utf8",
     );
     fs.writeFileSync(
-      path.join(projectPath, "docs/기획/기억.md"),
+      path.join(projectPath, "docs/planning/기억.md"),
       [
         "# 기억",
         "",
@@ -139,8 +139,8 @@ describe("launchPlanHost", () => {
       edges: [],
       bind: {},
     });
-    fs.mkdirSync(path.join(projectPath, "docs/기획"), { recursive: true });
-    fs.writeFileSync(path.join(projectPath, "docs/기획/목표.md"), "| 항목 | 값 |\n| --- | --- |\n| 목표 | 6주 105점 |\n", "utf8");
+    fs.mkdirSync(path.join(projectPath, "docs/planning"), { recursive: true });
+    fs.writeFileSync(path.join(projectPath, "docs/planning/목표.md"), "| 항목 | 값 |\n| --- | --- |\n| 목표 | 6주 105점 |\n", "utf8");
     const loaded = await loadProcessStep(studioHome, "demo", "plan-goal");
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
@@ -157,7 +157,7 @@ describe("launchPlanHost", () => {
     await writeOverlayIfAbsent(studioHome, "demo");
     await launchPlanHost(studioHome, { alias: "demo", stepId: "plan-proceed", host: "cursor" }, async () => undefined);
     fs.writeFileSync(
-      path.join(projectPath, "docs/기획/실행.md"),
+      path.join(projectPath, "docs/planning/실행.md"),
       ["# 실행", "", "1. 오답 접수", "2. 약점 진단"].join("\n"),
       "utf8",
     );
@@ -185,14 +185,14 @@ describe("launchPlanHost", () => {
     expect(opened.ok).toBe(true);
     if (!opened.ok) return;
     expect(opened.host.status).toBe("running");
-    fs.writeFileSync(path.join(projectPath, "docs/기획/목표.md"), "목표: 빠른 출시\n", "utf8");
+    fs.writeFileSync(path.join(projectPath, "docs/planning/목표.md"), "목표: 빠른 출시\n", "utf8");
     const loaded = await loadProcessStep(studioHome, "demo", "plan-goal");
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.host?.status).toBe("running");
     expect(loaded.step.filled).toBe(true);
     fs.writeFileSync(
-      path.join(projectPath, "docs/기획/host.json"),
+      path.join(projectPath, "docs/planning/host.json"),
       JSON.stringify(
         {
           host: "cursor",
@@ -223,14 +223,14 @@ describe("launchPlanHost", () => {
     await ensureStudioInitialized(studioHome);
     await registerProject(studioHome, { alias: "demo", kind: "local_repo", path: projectPath });
     await writeOverlayIfAbsent(studioHome, "demo");
-    fs.mkdirSync(path.join(projectPath, "docs/기획"), { recursive: true });
+    fs.mkdirSync(path.join(projectPath, "docs/planning"), { recursive: true });
     fs.writeFileSync(
-      path.join(projectPath, "docs/기획/방향.md"),
+      path.join(projectPath, "docs/planning/방향.md"),
       ["# 방향", "", "| 구분 | 방향 |", "| --- | --- |", "| 채택 | 약점 루프 |"].join("\n"),
       "utf8",
     );
     const past = new Date(Date.now() - 60_000).toISOString();
-    fs.utimesSync(path.join(projectPath, "docs/기획/방향.md"), new Date(past), new Date(past));
+    fs.utimesSync(path.join(projectPath, "docs/planning/방향.md"), new Date(past), new Date(past));
     const opened = await launchPlanHost(
       studioHome,
       { alias: "demo", stepId: "plan-direction", host: "cursor" },

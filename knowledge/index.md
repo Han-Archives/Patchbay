@@ -13,18 +13,18 @@ LLM이 이 레포에서 **가장 먼저 읽는 문서**다. 무엇이 어디에 
 
 ## 시작
 
-- [저장구조](patchbay/기획/저장구조.md) — 폴더 · 파일이 어디에 어떻게 쌓이나. 구조를 바꾸기 전에 확인
-- [규칙](patchbay/규칙/README.md) — 에이전트 규칙 · 스킬이 어디 있고 어떻게 읽는지 (원본은 작업 공간)
+- [저장구조](patchbay/planning/저장구조.md) — 폴더 · 파일이 어디에 어떻게 쌓이나. 구조를 바꾸기 전에 확인
+- [규칙](patchbay/rules/README.md) — 에이전트 규칙 · 스킬이 어디 있고 어떻게 읽는지 (원본은 작업 공간)
 
 ## 쓰는 법
 
-- [사용설명서](patchbay/사용설명서/Patchbay_사용설명서_20260918a.md) — 설치 · 빌드 · 콘솔 · CLI
-- [세부매뉴얼](patchbay/사용설명서/Patchbay_세부매뉴얼_20260918a.md) · [LangGraph 세부매뉴얼](patchbay/사용설명서/Patchbay_LangGraph_세부매뉴얼_20260919a.md) — 따라 하기
+- [사용설명서](patchbay/manual/Patchbay_사용설명서_20260918a.md) — 설치 · 빌드 · 콘솔 · CLI
+- [세부매뉴얼](patchbay/manual/Patchbay_세부매뉴얼_20260918a.md) · [LangGraph 세부매뉴얼](patchbay/manual/Patchbay_LangGraph_세부매뉴얼_20260919a.md) — 따라 하기
 
 ## 만든 과정
 
-- [절차](patchbay/절차/) — 작업 한 번마다의 기록 `<주제>_<날짜>_v<n>.md` (Patchbay 구성만 다룬 것)
-- [디자인](patchbay/디자인/) — 콘솔 시안
+- [절차](patchbay/procedures/) — 작업 한 번마다의 기록 `<주제>_<날짜>_v<n>.md` (Patchbay 구성만 다룬 것)
+- [디자인](patchbay/design/) — 콘솔 시안
 
 ## 코드
 

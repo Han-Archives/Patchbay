@@ -730,7 +730,7 @@ describe("PUT /api/project/process", () => {
       body: JSON.stringify({
         alias: "demo",
         goal: "빠른 출시",
-        folders: ["docs/기획"],
+        folders: ["docs/planning"],
         steps: [{ label: "오답 접수" }, { label: "진단" }],
       }),
     });
@@ -757,9 +757,9 @@ describe("POST /api/project/process/host", () => {
     });
     expect(opened.status).toBe(200);
     const body = (await opened.json()) as { briefRel: string; resumed: boolean };
-    expect(body.briefRel).toBe("docs/기획/브리핑.md");
+    expect(body.briefRel).toBe("docs/planning/브리핑.md");
     expect(body.resumed).toBe(false);
-    expect(fs.existsSync(path.join(repo, "docs/기획/브리핑.md"))).toBe(true);
+    expect(fs.existsSync(path.join(repo, "docs/planning/브리핑.md"))).toBe(true);
   });
 });
 

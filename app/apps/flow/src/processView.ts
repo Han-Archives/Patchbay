@@ -187,7 +187,7 @@ async function ensureFolder(root: string, rel: string): Promise<boolean> {
 }
 
 async function writeProcessNotes(root: string, process: OverlayProcess): Promise<void> {
-  const dir = path.join(root, "docs", "기획");
+  const dir = path.join(root, "docs", "planning");
   await fs.mkdir(dir, { recursive: true });
   const stamp = new Date().toISOString().slice(0, 10).replaceAll("-", "");
   const coursePath = path.join(dir, `과정_${stamp}a.md`);

@@ -208,7 +208,7 @@ describe("writeOverlayProcess", () => {
     const updated = await writeOverlayProcess(home, "demo", {
       configured: true,
       goal: "빠른 출시",
-      folders: ["docs/기획"],
+      folders: ["docs/planning"],
       steps: [
         { id: "intake", label: "오답 접수", output: "table" },
         { id: "diagnose", label: "진단", output: "table" },
@@ -220,7 +220,7 @@ describe("writeOverlayProcess", () => {
     expect(updated.process.configured).toBe(true);
     expect(updated.process.goal).toBe("빠른 출시");
     const reread = await readOverlay(home, "demo");
-    expect(reread.process.folders).toEqual(["docs/기획"]);
+    expect(reread.process.folders).toEqual(["docs/planning"]);
   });
 });
 

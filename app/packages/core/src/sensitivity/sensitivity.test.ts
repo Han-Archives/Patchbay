@@ -52,7 +52,7 @@ describe("classifyPath: everything else", () => {
   });
 
   it("defaults to the working level rather than guessing at a middle grade", () => {
-    expect(level("docs/기획/방향.md")).toBe(WORKING_LEVEL);
+    expect(level("docs/planning/방향.md")).toBe(WORKING_LEVEL);
     expect(level("src/agent/graph.ts")).toBe(WORKING_LEVEL);
     expect(classifyPath("src/agent/graph.ts").reason).toContain("작업");
   });

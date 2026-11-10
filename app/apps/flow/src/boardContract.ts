@@ -7,7 +7,7 @@ export type BoardKind = (typeof BOARD_KINDS)[number];
 export const ARCH_PREFIX = "arch:";
 /** 프로젝트 문서 폴더(등록부 `docs`, 기본 `docs`) 안의 아키텍처 맵. 화면은 경로를 조립하지 않고 GET /api/board/architecture 로 받는다. */
 export function architectureRel(docs = "docs"): string {
-  return `${docs}/기획/아키텍처.json`;
+  return `${docs}/planning/아키텍처.json`;
 }
 
 export function isArchitectureItemId(id: string): boolean {

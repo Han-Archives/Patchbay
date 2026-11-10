@@ -35,7 +35,7 @@ describe("Overlay", () => {
       process: {
         configured: true,
         goal: "출시",
-        folders: ["docs/기획"],
+        folders: ["docs/planning"],
         steps: [
           { id: "intake", label: "오답 접수" },
           { id: "diagnose", label: "진단" },

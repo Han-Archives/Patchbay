@@ -1,6 +1,6 @@
 ---
 name: new-project
-description: 빈 프로젝트에 대해 대화형 설계 인터뷰를 진행하고 기획 스냅샷 + docs/기획/(목표·방향·채택) + docs/절차/ + ROADMAP.md + CLAUDE.md/AGENTS.md/.cursor rules 초안을 대상 프로젝트 레포 안에 쓴다. "빠른 시작" 모드를 지원한다.
+description: 빈 프로젝트에 대해 대화형 설계 인터뷰를 진행하고 기획 스냅샷 + docs/planning/(목표·방향·채택) + docs/procedures/ + ROADMAP.md + CLAUDE.md/AGENTS.md/.cursor rules 초안을 대상 프로젝트 레포 안에 쓴다. "빠른 시작" 모드를 지원한다.
 ---
 
 # new-project
@@ -13,7 +13,7 @@ description: 빈 프로젝트에 대해 대화형 설계 인터뷰를 진행하�
 
 ## 핵심 규칙 (반드시 지킬 것)
 
-- 문서는 **대상 프로젝트 레포 안**에 쓴다, studio 홈이 아니다 — 9.6절 구분을 지킨다: `docs/<alias>_기획_YYYYMMDDa.md`(스냅샷), `docs/기획/`(목표·방향·채택), `docs/절차/`, `ROADMAP.md`, `CLAUDE.md`/`AGENTS.md`/`.cursor/rules`.
+- 문서는 **대상 프로젝트 레포 안**에 쓴다, studio 홈이 아니다 — 9.6절 구분을 지킨다: `docs/<alias>_기획_YYYYMMDDa.md`(스냅샷), `docs/planning/`(목표·방향·채택), `docs/procedures/`, `ROADMAP.md`, `CLAUDE.md`/`AGENTS.md`/`.cursor/rules`.
 - "빠른 시작" 모드라도 1번(한 줄 정의)과 6번(성공 조건)은 반드시 사람에게 직접 물어본다 — 그 외 항목만 기본값으로 채운다.
 - 방향은 서로 다른 md로 펼친 뒤 채택한다. 한 방향만 적고 구현으로 건너뛰지 않는다.
 - 사람이 파일 내용을 승인하기 전까지 `patchbay scan`을 실행하지 않는다.
@@ -37,16 +37,16 @@ description: 빈 프로젝트에 대해 대화형 설계 인터뷰를 진행하�
 4. `docs/<alias>_기획_YYYYMMDDa.md`를 프로젝트 레포 안에 쓴다. 인터뷰 답변을 그대로 담는 **스냅샷**이다 — 지어내지 않는다. 이 스튜디오 자신의 기획서 컨벤션(`YYYYMMDDa`/`b`/`c` 버전 문자)을 따른다.
 
 4.5 **구성 단계 폴더.** 스냅샷만으로 끝내지 않는다.
-   - `docs/기획/README.md` — 목표 → 방향 md → 채택 → 절차 순서
-   - `docs/기획/목표_YYYYMMDDa.md` — 한 줄 정의와 성공 조건
-   - `docs/기획/방향_<짧은이름>_YYYYMMDDa.md` 최소 둘. 상태는 `제안`으로 시작한다. 사람이 고르기 전에 구현 폴더를 만들지 않는다.
-   - 사람이 고르면 `docs/기획/채택_YYYYMMDDa.md`에 채택/보류/보완 표를 쓰고, overlay `decisions`에 같은 요약을 남긴다. 콘솔 프로젝트 탭 **기획 결정**이 여기를 읽는다.
-   - `docs/절차/README.md`와 번호 파일 — 실제로 한 일. 채팅에만 두지 않는다.
+   - `docs/planning/README.md` — 목표 → 방향 md → 채택 → 절차 순서
+   - `docs/planning/목표_YYYYMMDDa.md` — 한 줄 정의와 성공 조건
+   - `docs/planning/방향_<짧은이름>_YYYYMMDDa.md` 최소 둘. 상태는 `제안`으로 시작한다. 사람이 고르기 전에 구현 폴더를 만들지 않는다.
+   - 사람이 고르면 `docs/planning/채택_YYYYMMDDa.md`에 채택/보류/보완 표를 쓰고, overlay `decisions`에 같은 요약을 남긴다. 콘솔 프로젝트 탭 **기획 결정**이 여기를 읽는다.
+   - `docs/procedures/README.md`와 번호 파일 — 실제로 한 일. 채팅에만 두지 않는다.
    - `progress write --skill plan-stage`(또는 이 스킬)로 목표·채택 단계를 남긴다.
 
 5. `ROADMAP.md`를 같은 레포 루트에 쓴다. 기획서에서 도출한 대략적 단계(Phase) 목록. Phase 0은 기획이다.
 
-6. `CLAUDE.md`/`AGENTS.md`/`.cursor/rules`를 새로 스캐폴딩한다. 각 파일이 `docs/기획/`을 소스 오브 트루스로 참조하게 한다. 스냅샷 경로도 적는다.
+6. `CLAUDE.md`/`AGENTS.md`/`.cursor/rules`를 새로 스캐폴딩한다. 각 파일이 `docs/planning/`을 소스 오브 트루스로 참조하게 한다. 스냅샷 경로도 적는다.
 
 7. `<studioHome>/skills/`(Skill Bay)를 살펴보고 이 프로젝트 성격에 맞을 만한 스킬을 추천한다. 사람이 고르면 `patchbay patch <skill> <alias>`로 설치한다.
 

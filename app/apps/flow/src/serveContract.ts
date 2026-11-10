@@ -7,7 +7,7 @@
  * interface, which on a Tailscale network hands the whole tailnet a reader.
  * So the default is the loopback.
  *
- * Remote viewing from a phone (`docs/절차/mobile-remote-flow_20260925_v1.md`)
+ * Remote viewing from a phone (`docs/procedures/mobile-remote-flow_20260925_v1.md`)
  * stays possible as an explicit opt-in: `--host 0.0.0.0`, or better, the
  * machine's tailnet address so the LAN is not included.
  */

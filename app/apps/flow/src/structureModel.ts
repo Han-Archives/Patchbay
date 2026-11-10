@@ -50,7 +50,7 @@ export function viewTab(view: Pick<StructureView, "kind">): StructureTab {
 
 /** 프로젝트 문서 폴더(등록부 `docs`) 안의 구조도. 기존 아키텍처 맵(`아키텍처.json`) 옆에 둔다. */
 export function structureRel(docs = "docs"): string {
-  return `${docs}/기획/구조도.json`;
+  return `${docs}/planning/구조도.json`;
 }
 
 const byId = <T extends { id: string }>(rows: readonly T[]) => new Map(rows.map(row => [row.id, row]));

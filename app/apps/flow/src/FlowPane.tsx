@@ -284,7 +284,7 @@ function FlowLegend({ lanes }: { lanes?: { plan: number; actual: number; both: n
       </ul>
       {lanes && lanes.both === 0 && lanes.plan > 0 && lanes.actual > 0 ? (
         <p className="lane-gap">
-          선언한 절차와 실제 그래프가 한 단계도 겹치지 않습니다. <code>docs/기획/실행.md</code> 와 LangGraph
+          선언한 절차와 실제 그래프가 한 단계도 겹치지 않습니다. <code>docs/planning/실행.md</code> 와 LangGraph
           그래프 중 하나가 낡았습니다.
         </p>
       ) : null}

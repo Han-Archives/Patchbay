@@ -72,8 +72,8 @@ describe("talkProcessStep", () => {
     expect(result.artifact.type).toBe("table");
     expect(result.artifact.rows[0]).toEqual(["영역", "reading"]);
     expect(result.artifact.messages).toHaveLength(2);
-    expect(fs.existsSync(path.join(projectPath, "docs", "절차", `${added.step.id}.artifact.json`))).toBe(true);
-    expect(fs.existsSync(path.join(projectPath, "docs", "절차", `${added.step.id}.md`))).toBe(true);
+    expect(fs.existsSync(path.join(projectPath, "docs", "procedures", `${added.step.id}.artifact.json`))).toBe(true);
+    expect(fs.existsSync(path.join(projectPath, "docs", "procedures", `${added.step.id}.md`))).toBe(true);
 
     const loaded = await loadProcessStep(studioHome, "demo", added.step.id);
     expect(loaded.ok).toBe(true);
