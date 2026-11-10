@@ -76,9 +76,12 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 @workspace/projects/patchbay/rules/architecture-map.md
 @workspace/projects/patchbay/rules/briefing.md
 @workspace/projects/patchbay/rules/doc-versions.md
+@workspace/projects/patchbay/rules/intent-md.md
+@workspace/projects/patchbay/rules/lean-turns.md
 @workspace/projects/patchbay/rules/portfolio-deck.md
 @workspace/projects/patchbay/rules/reflect-to-patchbay.md
 @workspace/projects/patchbay/rules/storage-layout.md
 @workspace/projects/patchbay/rules/terms.md
 @workspace/projects/patchbay/rules/visual-first.md
+@workspace/projects/patchbay/rules/work-cycle.md
 <!-- /patchbay:rules -->
