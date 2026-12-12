@@ -836,7 +836,8 @@ describe("GET · POST /api/llm-quota", () => {
     expect(initial.providers.map((p) => p.provider)).toEqual(["claude-code", "codex", "gemini"]);
     expect(initial.providers[0]?.hpPct).toBeNull();
     expect(initial.providers[1]?.hpPct).toBe(100);
-    expect(initial.providers[2]?.hpPct).toBe(100);
+    // Argon has no observed quota yet; never invent 100% from empty Gemini logs.
+    expect(initial.providers[2]).toMatchObject({ hpPct: null, code: "AG", label: "Antigravity", rateStatus: "missing" });
 
     const setRes = await post({
       preset: "custom",

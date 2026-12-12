@@ -1,6 +1,7 @@
 /** Client-safe board types and freeze values (spec 2.1 / 3.1d / P7). */
 
-export const BOARD_KINDS = ["langgraph", "neo4j", "port"] as const;
+import type { BoardItem, BoardLink, Board } from "@patchbay/core";
+export const BOARD_KINDS = ["langgraph", "neo4j", "port", "text", "file", "link", "group"] as const;
 export type BoardKind = (typeof BOARD_KINDS)[number];
 
 /** Architecture map placed on the board. kind stays `port`; id is prefixed. */
@@ -27,28 +28,19 @@ export const BOARD_SLOT_X = 220;
 export const BOARD_SLOT_Y = 100;
 export const BOARD_SLOT_COLS = 4;
 
-export interface BoardItemView {
-  id: string;
-  kind: BoardKind;
-  ref: string;
-  title: string;
-  x: number;
-  y: number;
-}
-
-export interface BoardLinkView {
-  from: string;
-  to: string;
-}
+export type BoardItemView = BoardItem;
+export type BoardLinkView = BoardLink;
 
 export interface BoardView {
   alias: string;
   items: BoardItemView[];
   links: BoardLinkView[];
+  viewport?: Board["viewport"];
+  canvasData?: Board["canvasData"];
 }
 
 export function isBoardKind(value: unknown): value is BoardKind {
-  return value === "langgraph" || value === "neo4j" || value === "port";
+  return typeof value === "string" && (BOARD_KINDS as readonly string[]).includes(value);
 }
 
 /** Console POST without x/y uses this lattice. Core/MCP omitted coords stay 0. */

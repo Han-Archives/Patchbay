@@ -9,6 +9,12 @@
 
 version: 1
 rules:
+  - path: "workspace/projects/*/board-assets/**"
+    tier: 허가
+    why: 배치도에 사용자가 첨부한 문서·이미지·미디어 원본
+  - path: "workspace/projects/*/board.yaml"
+    tier: 허가
+    why: 배치도 메모 본문·자료 참조·사용자가 작성한 연결
   - path: "workspace/projects/*/knowledge/**"
     tier: 허가
     why: 선택한 지식 자료 원문 버전 · 인용 근거 · 사용자 검토 이력

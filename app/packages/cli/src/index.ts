@@ -29,7 +29,7 @@ import { runProjectAdd } from "./commands/projectAdd.js";
 import { runProjectPort } from "./commands/projectPort.js";
 import { runProjectNew } from "./commands/projectNew.js";
 import { runProjectTriage } from "./commands/projectTriage.js";
-import { runQuotaStatusline } from "./commands/quotaStatusline.js";
+import { runQuotaStatusline, runAntigravityQuotaStatusline } from "./commands/quotaStatusline.js";
 import { runLogBuild, runLogConfirm, runLogReport, runLogShow } from "./commands/log.js";
 import { runRoomGuard } from "./commands/roomGuard.js";
 import { runRoomMirror } from "./commands/roomMirror.js";
@@ -65,7 +65,7 @@ program.exitOverride();
 // 작업 공간을 여는 명령은 먼저 위치를 확인한다 — 틀리면 빈 작업 공간을 만들지 않고 멈춘다
 // (저장구조.md 3절). 새로 만드는 명령, 작업 공간을 쓰지 않는 `project triage` 는 예외이고,
 // 훅(`room mirror` · `room guard`)과 상태줄(`quota statusline`)은 늘 0으로 끝나야 해서 안에서 확인한다.
-const SKIP_STUDIO_CHECK = new Set(["init", "project add", "project new", "project triage", "room mirror", "room guard", "quota statusline"]);
+const SKIP_STUDIO_CHECK = new Set(["init", "project add", "project new", "project triage", "room mirror", "room guard", "quota statusline", "quota antigravity-statusline"]);
 program.hook("preAction", (_root, action) => {
   const names: string[] = [];
   for (let cmd: typeof action | null = action; cmd && cmd !== program; cmd = cmd.parent) names.unshift(cmd.name());
@@ -518,6 +518,10 @@ room
   });
 
 const quota = program.command("quota").description("LLM subscription quota (the console's HP bars)");
+
+quota.command("antigravity-statusline")
+  .description("Record the official Antigravity Argon quota from statusLine stdin; no model call or stdout, always exits 0")
+  .action(async () => { process.exitCode = await runAntigravityQuotaStatusline(); });
 
 quota
   .command("statusline")

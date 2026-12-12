@@ -6,12 +6,14 @@ import { z } from "zod";
 import { readStudio } from "./studioStore.js";
 import { listRooms, readRoom, withFileLock } from "../rooms/store.js";
 import { currentConsultMeta, listArchivedConsults, listConsults, readConsult } from "../consult/store.js";
+import { argonQuotaObservation, readAntigravityRateLimits } from "./antigravityQuota.js";
 
 /**
  * LLM 구독제 토큰 체력(HP) 저장소 · 집계 (`~/.patchbay/llm-quota.json`).
  *
  * 일반 대화 응답의 토큰 합계만으로 구독 잔여 비율을 알 수는 없다.
  * Claude는 상태줄·Flow의 무추론 CLI 제어 조회, Codex는 세션 기록의 서버 사용률을 우선한다.
+ * Antigravity는 공식 상태줄의 Argon 전용 주간 한도만 쓰며, 기존 gemini 키는 설정 호환용이다.
  * 따라서:
  * 1) 작업 공간 안의 모든 프로젝트 대화방(`chats/*.jsonl`)과 설계 상담(`consult/*.jsonl` + 보관본)에서
  *    공급자별 최근 5시간(세션 창) / 최근 7일(주간 창) 입력·출력 토큰을 합산해 기준 체력통 대비 잔여 체력(%)을 계산한다.
@@ -81,11 +83,11 @@ export const PRESET_CAPS: Record<Exclude<LlmQuotaPreset, "custom">, Record<LlmQu
 
 export const PROVIDER_META: Record<
   LlmQuotaProvider,
-  { code: "CL" | "CX" | "GE"; label: string; sub: string }
+  { code: "CL" | "CX" | "AG"; label: string; sub: string }
 > = {
   "claude-code": { code: "CL", label: "Claude Code", sub: "claude · opus / sonnet" },
   codex: { code: "CX", label: "Codex CLI", sub: "codex · GPT-6 계열" },
-  gemini: { code: "GE", label: "Gemini CLI", sub: "gemini · 2.5 pro / 3.5 flash" },
+  gemini: { code: "AG", label: "Antigravity", sub: "Gemini 4 Argon · 주간 한도" },
 };
 
 export function defaultLlmQuotaConfig(): LlmQuotaConfig {
@@ -249,12 +251,13 @@ export interface QuotaObservation {
 
 export interface LlmProviderHealth {
   provider: LlmQuotaProvider;
-  code: "CL" | "CX" | "GE";
+  code: "CL" | "CX" | "AG";
   label: string;
   sub: string;
   /** 사용률 창이 일부 누락됐거나 오래돼 전체 잔여량을 확인할 수 없다. */
   estimated: boolean;
   rateStatus?: "fresh" | "partial" | "stale" | "missing";
+  modelQuota?: ReturnType<typeof argonQuotaObservation>;
   /** 고갈이면 0. 확인된 최신 창 중 최솟값, 모두 미확인이면 null. 부분 확인은 rateStatus로 구별한다. */
   hpPct: number | null;
   tone: "ok" | "warn" | "bad";
@@ -692,6 +695,7 @@ export async function loadLlmQuotaSnapshot(
 
   const studioCollection = await collectUsageSamples(studioHome, weeklyStartMs, now);
   const claudeRate = await readClaudeRateLimits(studioHome);
+  const argonQuota = argonQuotaObservation(await readAntigravityRateLimits(studioHome), now);
   const effectiveHostHome =
     options?.hostHome !== undefined
       ? options.hostHome
@@ -705,6 +709,21 @@ export async function loadLlmQuotaSnapshot(
   const providers: LlmProviderHealth[] = LLM_QUOTA_PROVIDERS.map((provider) => {
     const meta = PROVIDER_META[provider];
     const cap = config.caps[provider];
+
+    // Keep the stored provider key; never reuse Gemini tokens or locks for Argon.
+    if (provider === "gemini") {
+      const pct = !argonQuota.stale && argonQuota.remainingPct !== null ? Math.round(argonQuota.remainingPct) : null;
+      const tone = toneOfPct(pct ?? 100);
+      return {
+        provider, ...meta, estimated: argonQuota.stale, rateStatus: argonQuota.rateStatus,
+        modelQuota: argonQuota, hpPct: pct, tone,
+        session: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: cap.sessionTokens,
+          remainingPct: null, tone: "ok" as const, turns: 0, recoverInMinutes: null },
+        weekly: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: cap.weeklyTokens,
+          remainingPct: pct, tone, turns: 0, costUsd: 0 },
+        exhausted: null,
+      };
+    }
 
     const studioProviderSamples = studioCollection.samples.filter((s) => s.provider === provider);
     const rawProviderSamples =

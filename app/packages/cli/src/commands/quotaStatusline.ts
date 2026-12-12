@@ -1,4 +1,14 @@
-import { CLAUDE_RATE_STALE_MS, recordClaudeRateLimits, requireStudioHome, type ClaudeRateLimits } from "@patchbay/core";
+import { CLAUDE_RATE_STALE_MS, recordClaudeRateLimits, recordAntigravityRateLimits, requireStudioHome, type ClaudeRateLimits } from "@patchbay/core";
+
+/** Side-effect-only hook; stack_with_default preserves Antigravity's existing display. */
+export async function runAntigravityQuotaStatusline(readInput: () => Promise<string> = readStdin): Promise<number> {
+  try {
+    await recordAntigravityRateLimits(requireStudioHome(), JSON.parse((await readInput()) || "{}"));
+  } catch {
+    console.error("patchbay quota antigravity-statusline: 사용량을 기록하지 못했습니다.");
+  }
+  return 0;
+}
 
 /**
  * Claude Code 상태줄(`statusLine`) 명령 — stdin 에 상태줄 입력 JSON 이 온다.

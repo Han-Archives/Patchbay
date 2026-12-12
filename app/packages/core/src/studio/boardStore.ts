@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
+import { createHash, randomUUID } from "node:crypto";
+import { withFileLock } from "../rooms/store.js";
 import {
   boardItemSchema,
   boardLinkSchema,
@@ -56,7 +58,9 @@ async function writeBoard(studioHome: string, alias: string, board: Board): Prom
   const validated = boardSchema.parse(board);
   const dir = await ensureProjectDir(studioHome, alias);
   const filePath = path.join(dir, BOARD_FILE_NAME);
-  await fs.writeFile(filePath, YAML.stringify(validated), "utf8");
+  const temporary = `${filePath}.${randomUUID()}.tmp`;
+  await fs.writeFile(temporary, YAML.stringify(validated), "utf8");
+  await fs.rename(temporary, filePath);
   return filePath;
 }
 
@@ -83,6 +87,7 @@ export async function placeOnBoard(
   alias: string,
   input: PlaceOnBoardInput,
 ): Promise<PlaceOnBoardResult> {
+  return withBoardLock(studioHome, alias, async () => {
   const registered = await requireAlias(studioHome, alias);
   const item = boardItemSchema.parse({
     id: input.id,
@@ -102,6 +107,7 @@ export async function placeOnBoard(
   const updated: Board = { ...board, items: [...board.items, item] };
   const filePath = await writeBoard(studioHome, registered, updated);
   return { alias: registered, placed: true, item, board: updated, path: filePath };
+  });
 }
 
 export type MoveOnBoardResult =
@@ -119,6 +125,7 @@ export async function moveOnBoard(
   x: number,
   y: number,
 ): Promise<MoveOnBoardResult> {
+  return withBoardLock(studioHome, alias, async () => {
   const registered = await requireAlias(studioHome, alias);
   const coords = boardItemSchema.pick({ x: true, y: true }).parse({ x, y });
   const board = await readBoard(studioHome, registered);
@@ -136,6 +143,7 @@ export async function moveOnBoard(
   const updated: Board = { ...board, items };
   const filePath = await writeBoard(studioHome, registered, updated);
   return { alias: registered, moved: true, item, board: updated, path: filePath };
+  });
 }
 
 export type LinkOnBoardResult =
@@ -158,6 +166,7 @@ export async function linkOnBoard(
   from: string,
   to: string,
 ): Promise<LinkOnBoardResult> {
+  return withBoardLock(studioHome, alias, async () => {
   const registered = await requireAlias(studioHome, alias);
   const link = boardLinkSchema.parse({ from, to });
   const board = await readBoard(studioHome, registered);
@@ -174,6 +183,7 @@ export async function linkOnBoard(
   const updated: Board = { ...board, links: [...board.links, link] };
   const filePath = await writeBoard(studioHome, registered, updated);
   return { alias: registered, linked: true, link, board: updated, path: filePath };
+  });
 }
 
 export type UnlinkOnBoardResult =
@@ -186,6 +196,7 @@ export async function unlinkOnBoard(
   from: string,
   to: string,
 ): Promise<UnlinkOnBoardResult> {
+  return withBoardLock(studioHome, alias, async () => {
   const registered = await requireAlias(studioHome, alias);
   const link = boardLinkSchema.parse({ from, to });
   const board = await readBoard(studioHome, registered);
@@ -198,6 +209,7 @@ export async function unlinkOnBoard(
   };
   const filePath = await writeBoard(studioHome, registered, updated);
   return { alias: registered, unlinked: true, board: updated, path: filePath };
+  });
 }
 
 export type RemoveFromBoardResult =
@@ -213,6 +225,7 @@ export async function removeFromBoard(
   alias: string,
   id: string,
 ): Promise<RemoveFromBoardResult> {
+  return withBoardLock(studioHome, alias, async () => {
   const registered = await requireAlias(studioHome, alias);
   if (!id) {
     const board = await readBoard(studioHome, registered);
@@ -223,11 +236,13 @@ export async function removeFromBoard(
     return { alias: registered, removed: false, reason: "not_on_board", board };
   }
   const updated: Board = {
+    ...board,
     items: board.items.filter((item) => item.id !== id),
     links: board.links.filter((link) => link.from !== id && link.to !== id),
   };
   const filePath = await writeBoard(studioHome, registered, updated);
   return { alias: registered, removed: true, board: updated, path: filePath };
+  });
 }
 
 export type ReplacePrefixedBoardSliceResult = {
@@ -259,6 +274,7 @@ export async function replacePrefixedBoardSlice(
   prefix: string,
   slice: { items: BoardItem[]; links: BoardLink[] },
 ): Promise<ReplacePrefixedBoardSliceResult> {
+  return withBoardLock(studioHome, alias, async () => {
   if (!prefix) {
     throw new Error("board: prefix must not be empty.");
   }
@@ -284,13 +300,14 @@ export async function replacePrefixedBoardSlice(
 
   const nextSliceItems = slice.items.map((item) => {
     const prior = previousById.get(item.id);
-    return prior ? { ...item, x: prior.x, y: prior.y } : item;
+    return prior ? { ...prior, ...item, x: prior.x, y: prior.y } : item;
   });
   const keptItems = current.items.filter((item) => !item.id.startsWith(prefix));
   const keptLinks = current.links.filter(
     (link) => !link.from.startsWith(prefix) && !link.to.startsWith(prefix),
   );
   const next: Board = {
+    ...current,
     items: [...keptItems, ...nextSliceItems],
     links: [...keptLinks, ...slice.links],
   };
@@ -309,4 +326,65 @@ export async function replacePrefixedBoardSlice(
   }
   const filePath = await writeBoard(studioHome, registered, next);
   return { alias: registered, board: next, path: filePath, changed: true, added, updated, removed, linked };
+  });
+}
+
+
+const boardWrites = new Map<string, Promise<unknown>>();
+function withBoardLock<T>(home: string, alias: string, action: () => Promise<T>): Promise<T> {
+  const file = boardFilePath(home, alias);
+  const task = (boardWrites.get(file) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+    await requireAlias(home, alias);
+    await ensureProjectDir(home, alias);
+    return withFileLock(file, action);
+  });
+  boardWrites.set(file, task);
+  void task.finally(() => { if (boardWrites.get(file) === task) boardWrites.delete(file); }).catch(() => undefined);
+  return task;
+}
+
+export function boardVersion(board: Board): string {
+  return createHash("sha256").update(JSON.stringify(board)).digest("hex");
+}
+export async function readBoardSnapshot(home: string, alias: string) {
+  await requireAlias(home, alias);
+  const board = await readBoard(home, alias);
+  return { board, version: boardVersion(board) };
+}
+export class BoardConflictError extends Error {
+  constructor() { super("다른 창에서 배치도가 변경되었습니다. 내 변경을 내보낸 뒤 최신 내용을 다시 불러오세요."); }
+}
+
+/** Compare-and-swap is checked under the same lock used by CLI/MCP placement. */
+export async function saveBoardSnapshot(home: string, alias: string, raw: unknown, expected: string) {
+  const board = boardSchema.parse(raw);
+  validateBoardContent(board);
+  return withBoardLock(home, alias, async () => {
+    const current = await readBoard(home, alias);
+    if (boardVersion(current) !== expected) throw new BoardConflictError();
+    if (JSON.stringify(current) !== JSON.stringify(board)) await writeBoard(home, alias, board);
+    return { board, version: boardVersion(board) };
+  });
+}
+
+function validateBoardContent(board: Board) {
+  if (board.items.length > 5000 || board.links.length > 20000) throw new Error("배치도는 카드 5,000개·연결 20,000개까지 저장합니다.");
+  const ids = new Set(board.items.map(item => item.id));
+  if (ids.size !== board.items.length) throw new Error("카드 ID가 중복됩니다.");
+  const edgeIds = new Set<string>();
+  for (const link of board.links) {
+    if (!ids.has(link.from) || !ids.has(link.to)) throw new Error("연결할 카드가 없습니다.");
+    const id = link.id ?? `${link.from}->${link.to}`;
+    if (edgeIds.has(id)) throw new Error("연결 ID가 중복됩니다.");
+    edgeIds.add(id);
+  }
+  for (const item of board.items) {
+    if (item.kind === "link" && !/^https?:\/\//i.test(item.ref)) throw new Error("웹 링크는 http 또는 https 주소여야 합니다.");
+    for (const ref of [item.kind === "file" ? item.ref : undefined, item.background]) {
+      if (ref && !/^attachment:[a-f0-9]{64}\.[a-z0-9]+$/.test(ref) &&
+        (ref.startsWith("/") || ref.includes("\\") || ref.split("/").includes("..") || /^[a-z]+:/i.test(ref) || ref.includes("\0"))) {
+        throw new Error("파일은 프로젝트 안의 상대 경로여야 합니다.");
+      }
+    }
+  }
 }

@@ -99,7 +99,7 @@ export function FilePeek({ alias, path, onClose }: FilePeekProps) {
           value={content}
           onChange={(event) => setContent(event.target.value)}
           spellCheck={false}
-          disabled={Boolean(error) && !loaded}
+          disabled={busy || (Boolean(error) && !loaded)}
           aria-label={`${path} 내용`}
         />
         <footer className="file-peek-foot">

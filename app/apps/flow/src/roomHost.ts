@@ -314,6 +314,8 @@ export const APPLY_ALLOWED = [
   "Bash(cd:*)", "Bash(ls:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
   "Bash(npx tsc:*)", "Bash(npx vitest:*)", "Bash(npx vite build:*)", "Bash(npm run:*)", "Bash(npm test:*)",
   "Bash(node:*)", "Bash(python3:*)", "Bash(python:*)", "Bash(npm install:*)", "Bash(git add:*)", "Bash(git commit:*)",
+  "Bash(ps:*)", "Bash(lsof:*)", "Bash(kill -0:*)", "Bash(kill -TERM:*)",
+  "Bash(pnpm run:*)", "Bash(nohup node:*)", "Bash(nohup npm run:*)", "Bash(nohup pnpm run:*)",
 ].join(",");
 export const APPLY_DENIED = ["Bash(git push:*)", "Bash(git reset:*)", "Bash(git checkout:*)", "Bash(rm:*)"].join(",");
 
@@ -792,6 +794,8 @@ export async function sendRoomTurn(
       const briefing = /^브리핑(\s*다시\s*(해|해 ?줘)?)?$/.test(text) ?`\n${await briefingPrompt(studioHome, input.alias, now())}` : "";
       const userRequestInstruction = "\n사용자에게 직접 조작을 요청할 일이 있으면 설명과 분리한 줄에 '직접 하실 일: <구체적인 행동>'으로 쓴다. 고르거나 입력할 답은 기존 질문 칸을 쓴다. 직접 수행할 수 있는 일을 사용자에게 넘기거나 필요 없는 요청을 만들지 않는다.";
       const todoInstruction = [
+        "서버 재시작은 작업 실행 권한에 포함된다. 해당 프로젝트의 재시작 스크립트나 관리 API를 우선 사용하고, 없으면 ps·lsof로 경로·포트·PID를 대조한 뒤 그 서버 PID만 kill -TERM으로 종료하고 다시 시작한다. 다른 프로젝트·시스템 프로세스나 이름 패턴으로 일괄 종료하지 않는다.",
+        "백그라운드 서버는 로그를 남기고 기존 포트·데이터 경로·환경을 유지한다. 재시작 뒤 HTTP 응답과 실제 화면을 확인한다. Patchbay 콘솔 자체는 기존 재시작 API의 실행 중 작업 보호를 지키고 우회 종료하지 않는다. 권한에 막히면 제한을 우회하거나 전체 샌드박스를 해제하지 말고 정확한 실패를 보고한다.",
         "실제로 작업을 수행했거나 사용자가 이 대화의 주제를 끝냈다고 한 차례라면 끝나기 전에 이 프로젝트의 이후 할 일 목록도 현재 상태에 맞춘다.",
         `읽기용 목록 파일: ${todoFile}. 이 파일을 직접 쓰거나 덮어쓰지 않는다. 다음 CLI가 검증·잠금·원자 저장을 수행한다.`,
         `목록 확인: ${todoCommand} list ${projectFlag} --json`,

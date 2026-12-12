@@ -4,6 +4,7 @@ export * from "./aliasResolution.js";
 export * from "./excerpts.js";
 export * from "./progressStore.js";
 export * from "./boardStore.js";
+export * from "./boardAssets.js";
 export * from "./skillDraft.js";
 export * from "./irStore.js";
 export * from "./generateScaffold.js";

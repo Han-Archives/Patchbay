@@ -8,6 +8,8 @@ export interface HomeOutput {
 }
 export interface HomeProject extends WorkspaceProject {
   description: string; version: number | null; appUrl: string | null;
+  /** 현재 설계 판의 Review 결정과, 결과로 넘겼을 때 연 결과물 주소. */
+  review: "revise" | "result" | null; resultUrl: string | null;
   todos: HomeTodo[]; outputs: HomeOutput[]; outputCount: number;
   outputLimited: boolean; status: HomeStatus; matches: boolean; issues: string[];
 }
@@ -30,7 +32,9 @@ export function monthKey(date: Date): string {
 }
 export function dayKey(date: Date): string { return `${monthKey(date)}-${String(date.getDate()).padStart(2, "0")}`; }
 export function validMonth(value: string): boolean { return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) && Number(value.slice(0, 4)) >= 1970; }
-export function projectCycle(project: WorkspaceProject): "design" | "build" | "test" | "review" {
+export function projectCycle(project: WorkspaceProject & { review?: "revise" | "result" | null }): "design" | "build" | "test" | "review" | "result" {
+  if (project.review === "result") return "result";
+  if (project.review === "revise") return "design";
   return (["design", "build", "test"] as const).find(id => project.stages.find(s => s.id === id)?.tone !== "done") ?? "review";
 }
 export function outputUrl(output: Pick<HomeOutput, "alias" | "path">): string {

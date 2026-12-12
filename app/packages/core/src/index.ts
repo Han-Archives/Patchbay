@@ -1,4 +1,5 @@
 export const CORE_VERSION = "0.0.0";
+export * from "./studio/antigravityQuota.js";
 
 export * from "./types/index.js";
 export * from "./scan/index.js";

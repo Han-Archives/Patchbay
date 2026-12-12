@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { hpBar } from "./quotaStatusline.js";
+import { describe, expect, it, vi } from "vitest";
+import { hpBar, runAntigravityQuotaStatusline } from "./quotaStatusline.js";
 
 describe("quota statusline", () => {
+  it("exits successfully on malformed Antigravity input without invoking a model", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try { expect(await runAntigravityQuotaStatusline(async () => "invalid JSON")).toBe(0); }
+    finally { error.mockRestore(); }
+  });
   const now = Date.parse("2026-10-19T01:00:00Z");
   it("shows a fresh observed percentage", () => {
     expect(hpBar("5h", { usedPct: 35, resetsAt: "2026-10-19T05:00:00Z", at: new Date(now).toISOString() }, now)).toContain("65%");

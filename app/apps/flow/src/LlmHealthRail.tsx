@@ -49,14 +49,15 @@ const DEFAULT_SNAPSHOT: LlmQuotaSnapshot = {
     },
     {
       provider: "gemini",
-      code: "GE",
-      label: "Gemini CLI",
-      sub: "gemini · 2.5 pro / 3.5 flash",
-      estimated: false,
-      hpPct: 100,
+      code: "AG",
+      label: "Antigravity",
+      sub: "Gemini 4 Argon · 주간 한도",
+      estimated: true,
+      rateStatus: "missing",
+      hpPct: null,
       tone: "ok",
-      session: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 200_000, remainingPct: 100, tone: "ok", turns: 0, recoverInMinutes: null },
-      weekly: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 1_500_000, remainingPct: 100, tone: "ok", turns: 0, costUsd: 0 },
+      session: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 200_000, remainingPct: null, tone: "ok", turns: 0, recoverInMinutes: null },
+      weekly: { usedTokens: 0, inputTokens: 0, outputTokens: 0, capTokens: 1_500_000, remainingPct: null, tone: "ok", turns: 0, costUsd: 0 },
       exhausted: null,
     },
   ],
@@ -97,6 +98,38 @@ function observationText(window: LlmProviderHealth["session"] | LlmProviderHealt
   if (!observation) return null;
   const date = new Date(observation.observedAt);
   return `${observation.stale ? `마지막 ${observation.remainingPct}% · ` : ""}${Number.isFinite(date.getTime()) ? date.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "시각 미상"} 확인${observation.stale ? " · 갱신 대기" : ""}`;
+}
+
+function quotaTime(value: string | undefined): string {
+  if (!value || !Number.isFinite(Date.parse(value))) return "확인 대기";
+  return new Date(value).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function ArgonQuotaCard({ provider: p }: { provider: LlmProviderHealth }) {
+  const quota = p.modelQuota;
+  const known = quota?.remainingPct != null && quota.usedPct != null;
+  return (
+    <article className="hp-card" aria-label="Antigravity Argon 사용량">
+      <div className="hp-card-top">
+        <div className="hp-provider">
+          <span className={`hp-badge-code is-${p.tone}`}>AG</span>
+          <div className="hp-provider-name"><b>Antigravity</b><small>Gemini 4 Argon · 주간 한도</small></div>
+        </div>
+        <span className={`hp-status-pill is-${p.tone}`}>{p.hpPct === null ? "갱신 대기" : `잔여 ${p.hpPct}%`}</span>
+      </div>
+      <div className="hp-meter">
+        <div className="hp-meter-label">
+          <span>{p.hpPct === null ? "Argon 주간 한도" : "주간 사용량 · 잔여량"}</span>
+          <b>{p.hpPct !== null && known ? `사용 ${quota.usedPct!.toFixed(1)}% · 잔여 ${quota.remainingPct!.toFixed(1)}%` : "갱신 대기"}</b>
+        </div>
+        {p.hpPct !== null ? <div className="hp-bar-lg"><div className={`hp-fill is-${p.tone}`} style={{ width: `${p.hpPct}%` }} /></div> : null}
+      </div>
+      {known ? <>
+        {p.hpPct === null ? <p className="hp-est-note">마지막 확인: 사용 {quota.usedPct!.toFixed(1)}% · 잔여 {quota.remainingPct!.toFixed(1)}%</p> : null}
+        <p className="hp-est-note">확인 {quotaTime(quota?.observedAt)} · 한도 리셋 {quotaTime(quota?.resetsAt)}</p>
+      </> : <p className="hp-est-note">Argon의 주간 사용량을 확인하고 있습니다.</p>}
+    </article>
+  );
 }
 
 export function LlmHealthRail({
@@ -205,7 +238,7 @@ export function LlmHealthRail({
         onClick={() => setOpen((prev) => !prev)}
       >
         {snapshot.providers.map((item) => (
-          <div key={item.provider} className={`rail-hp-row is-${item.hpPct === null ? "est" : item.tone}`}>
+          <div key={item.provider} title={`${item.label} · ${item.sub}`} className={`rail-hp-row is-${item.hpPct === null ? "est" : item.tone}`}>
             <div className="rail-hp-head">
               <b>{item.code}</b>
               <span>{item.hpPct === null ? item.rateStatus ? "—" : formatTokens(item.session.usedTokens) : `${item.hpPct}%`}</span>
@@ -224,7 +257,7 @@ export function LlmHealthRail({
           <div className="hp-pop-head">
             <div className="hp-pop-title">
               <b>LLM 구독 체력</b>
-              <small>5시간 세션 · 7일 주간 잔여량</small>
+              <small>공급자·모델별 구독 잔여량</small>
             </div>
             <div className="hp-tabs" role="tablist" aria-label="LLM 체력 창 보기">
               <button
@@ -251,6 +284,7 @@ export function LlmHealthRail({
           {tab === "status" ? (
             <div className="hp-pop-body">
               {snapshot.providers.map((p) => {
+                if (p.provider === "gemini") return <ArgonQuotaCard key={p.provider} provider={p} />;
                 const sessionRemaining = Math.max(0, p.session.capTokens - p.session.usedTokens);
                 const weeklyRemaining = Math.max(0, p.weekly.capTokens - p.weekly.usedTokens);
                 return (
@@ -338,7 +372,7 @@ export function LlmHealthRail({
 
               <div className="hp-cap-table">
                 {/* Claude는 체력통으로 % 를 매기지 않는다 (상태줄 사용률만 쓴다). */}
-                {snapshot.providers.filter((p) => p.provider !== "claude-code").map((p) => {
+                {snapshot.providers.filter((p) => p.provider === "codex").map((p) => {
                   const cap = draftCaps[p.provider] ?? p.session;
                   return (
                     <div key={p.provider} className="hp-cap-row">

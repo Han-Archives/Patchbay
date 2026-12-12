@@ -4,6 +4,15 @@
 다른 세션은 MCP `get_rules`(alias `patchbay`)나 `patchbay rule list|show --project patchbay`로 읽고, 고칠 때도 `save_rule` · `patchbay rule save`로 고친다.
 맨 아래 칸은 `patchbay rule export --project patchbay --target claude`가 만든다 — 직접 고치지 않는다.
 
+## 기본 — 프로젝트 포트 (사용자 결정 2026-11-11)
+
+가장 기본으로 지킨다. 다른 규칙 · 절차보다 먼저다.
+
+- 프로젝트가 등록되면 테스트 화면을 보는 포트를 하나 배정해 고정한다. 그래프 서버 포트(등록부 `langgraphPort`)처럼 프로젝트끼리 겹치지 않는다.
+- 사용자에게 보여 주는 화면은 언제나 그 포트로 띄운다. 임의 포트로 띄운 서버를 사용자에게 넘기지 않는다.
+- 프로젝트가 어떤 사유로든 사라지면 그 포트 배정도 같이 없앤다.
+- 지금 배정 표와 띄우는 방법은 규칙 `project-ports`.
+
 ## Coding Guidelines
 
 Behavioral guidelines to reduce common LLM coding mistakes.
@@ -79,6 +88,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 @workspace/projects/patchbay/rules/intent-md.md
 @workspace/projects/patchbay/rules/lean-turns.md
 @workspace/projects/patchbay/rules/portfolio-deck.md
+@workspace/projects/patchbay/rules/project-ports.md
 @workspace/projects/patchbay/rules/reflect-to-patchbay.md
 @workspace/projects/patchbay/rules/storage-layout.md
 @workspace/projects/patchbay/rules/terms.md

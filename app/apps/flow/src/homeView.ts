@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  classifyPath, isSecret, parseIr, projectDocs, readOverlay, readRunRecords, readStudio, readTodos,
+  classifyPath, currentReviewDecision, isSecret, parseIr, projectDocs, readOverlay, readReviewDecisions, readRunRecords, readStudio, readTodos,
   type StudioRegisteredProject,
 } from "@patchbay/core";
 import { loadWorkspace } from "./workspaceView.js";
@@ -67,11 +67,12 @@ export async function loadHome(studioHome: string, options: { query?: string; mo
     const project = workspace.projects.find(p => p.alias === registered.alias)!;
     const issues: string[] = [];
     const safe = async <T>(read: () => Promise<T>, fallback: T, message: string): Promise<T> => { try { return await read(); } catch { issues.push(message); return fallback; } };
-    const [overlay, todos, artifacts, runs] = await Promise.all([
+    const [overlay, todos, artifacts, runs, decisions] = await Promise.all([
       safe(() => readOverlay(studioHome, project.alias), null, "설계 정보를 읽지 못했습니다."),
       safe(() => readTodos(studioHome, project.alias), [], "할 일을 읽지 못했습니다."),
       safe(() => projectOutputs(registered, query), { outputs: [], limited: false }, "결과물 목록을 읽지 못했습니다."),
       safe(() => readRunRecords(studioHome, project.alias), { records: [], rejected: [] }, "실행 기록을 읽지 못했습니다."),
+      safe(() => readReviewDecisions(studioHome, project.alias), [], "Review 결정을 읽지 못했습니다."),
     ]);
     for (const run of runs.records) {
       const date = dayKey(new Date(run.startedAt));
@@ -87,10 +88,13 @@ export async function loadHome(studioHome: string, options: { query?: string; mo
     const active = todos.filter(t => !t.done && !t.inactive && !t.deletedAt);
     const running = options.running?.includes(project.alias) ?? false;
     const description = ir?.ok ? ir.ir.goal : project.stages.find(s => s.id === project.current)?.next ?? "";
+    const decision = ir?.ok && ir.ir.version ? currentReviewDecision(decisions, ir.ir.version) : null;
+    const review = decision?.outcome ?? null;
     return { ...project, description, version: ir?.ok ? ir.ir.version ?? null : null, appUrl: appLaunchUrl(overlay?.app?.url),
+      review, resultUrl: review === "result" ? decision!.releases.map(row => appLaunchUrl(row.url)).find(Boolean) ?? null : null,
       todos: active.map((t, index) => ({ id: t.id, title: t.title, at: t.at, alias: project.alias, order: index + 1 })),
       outputs: artifacts.outputs, outputCount: artifacts.outputs.length, outputLimited: artifacts.limited, issues,
-      status: running ? "running" : project.attention === "blocked" ? "problem" : active.length > 0 || projectCycleTurn(project) ? "turn" : "normal",
+      status: running ? "running" : project.attention === "blocked" ? "problem" : active.length > 0 || (!review && projectCycleTurn(project)) ? "turn" : "normal",
       matches: !query || normalize(`${project.name ?? project.alias} ${project.alias} ${description} ${project.latest?.summary ?? ""}`).includes(query),
     };
   }));

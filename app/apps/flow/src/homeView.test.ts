@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ensureStudioInitialized, registerProject, setProjectLifecycle, setProjectHidden, updateTodos, writeOverlayApp, writeRunRecord, projectRunsDir, type RunRecord } from "@patchbay/core";
 import { loadHome } from "./homeView.js";
 import { projectInRail } from "./workspaceContract.js";
-import { appLaunchUrl, outputDocumentText, outputUrl } from "./homeContract.js";
+import { appLaunchUrl, outputDocumentText, outputUrl, projectCycle } from "./homeContract.js";
 import { createFlowApp } from "./server.js";
 
 let home: string, repo: string;
@@ -89,6 +89,13 @@ describe("workspace home · actual records", () => {
   });
 });
 describe("home navigation and API", () => {
+  it("follows the Review decision before the stage states on the project card", () => {
+    const stages = [{ id: "design", tone: "done" }, { id: "build", tone: "done" }, { id: "test", tone: "now" }];
+    const project = { stages } as unknown as Parameters<typeof projectCycle>[0];
+    expect(projectCycle(project)).toBe("test");
+    expect(projectCycle({ ...project, review: "result" })).toBe("result");
+    expect(projectCycle({ ...project, review: "revise" })).toBe("design");
+  });
   it("resolves document images and links against the source folder without changing external links", () => {
     expect(outputDocumentText("![화면](./shot.png) [문서](../readme.md) [웹](https://example.com/a)", "records/run/report.md")).toBe("![화면](records/run/shot.png) [문서](records/readme.md) [웹](https://example.com/a)");
     expect(outputDocumentText("[밖](../../outside.md)", "records/report.md")).toBe("[밖](../../outside.md)");

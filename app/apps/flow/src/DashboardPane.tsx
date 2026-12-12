@@ -247,8 +247,8 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
   function toggleSection(n: number) { setExpandedSections(current => { const next = new Set(current); if (next.has(n)) next.delete(n); else next.add(n); return next; }); }
   if (!view) return <p role="status">{error ?? "프로젝트 현황을 불러오는 중"}{error ? <button type="button" className="flow-btn" onClick={() => setTick(value => value + 1)}>다시 조회</button> : null}</p>;
 
-  // 지금 단계에서 할 일은 단계 상태가 정한다 — 파일에 적지 않아도 늘 맨 위에 있다.
-  const nowStage = workspace?.stages.find(stage => stage.tone === "now");
+  // 지금 단계에서 할 일은 단계 상태가 정한다 — 파일에 적지 않아도 늘 맨 위에 있다. Review에서 결과로 넘겼으면 앞 단계 할 일을 내지 않는다.
+  const nowStage = reviewOutcome === "result" ? undefined : workspace?.stages.find(stage => stage.tone === "now");
   const autoId = (source: string, title: string) => {
     let hash = 2166136261;
     for (const character of title) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
@@ -278,7 +278,7 @@ export function DashboardPane({ project, revision, repo, onOpenStage, onOpenFile
     {error ? <p className="flow-error">{error}</p> : null}
 
     {mainView === "dashboard" ? <div key={`dashboard:${project}`} className="main-dashboard-grid">
-        <section className={`main-card main-flow is-${cycleState(flowSelected, cycle)}`}><header className="main-flow-head"><h3>Workflow</h3>{flowSelected === "review" ? <><button type="button" className="flow-btn eval-review-open" onClick={() => setEvalsOpen(true)}>평가 결과 받기</button><button type="button" className="flow-btn" onClick={() => setReviewOpen(true)}>Review 결정</button></> : null}{flowSelected === "result" ? <button type="button" className="flow-btn eval-review-open" onClick={() => setReviewOpen(true)}>배포·공개 상태</button> : null}{timing?.measured ? <span className={`task-timing${timing.over.length ? " is-over" : ""}`} title={timing.over.length ? timing.over.map(turn => `${turn.title} · ${Math.round(turn.ms / 60_000)}분${turn.endAt ? "" : " · 아직 결과 없음"}`).join("\n") : "최근 7일, 세션에 맡긴 일이 모두 1시간 안에 결과를 냈다"}>{timing.over.length ? `1시간 넘김 ${timing.over.length}건` : `맡긴 일 ${timing.measured}건 · 1시간 안`}</span> : null}</header>
+        <section className={`main-card main-flow is-${cycleState(flowSelected, cycle)}`}><header className="main-flow-head"><h3>Workflow</h3>{flowSelected === "review" ? <><button type="button" className="flow-btn eval-review-open" onClick={() => setEvalsOpen(true)}>평가 결과 받기</button><button type="button" className="flow-btn" onClick={() => setReviewOpen(true)}>Review 결정</button></> : null}{flowSelected === "result" ? <>{(reviewView?.current?.releases ?? []).filter(row => row.url).map(row => <a key={row.url} className="flow-btn" href={row.url} target="_blank" rel="noreferrer" title={row.target}>결과물 열기 ↗</a>)}<button type="button" className="flow-btn eval-review-open" onClick={() => setReviewOpen(true)}>배포·공개 상태</button></> : null}{timing?.measured ? <span className={`task-timing${timing.over.length ? " is-over" : ""}`} title={timing.over.length ? timing.over.map(turn => `${turn.title} · ${Math.round(turn.ms / 60_000)}분${turn.endAt ? "" : " · 아직 결과 없음"}`).join("\n") : "최근 7일, 세션에 맡긴 일이 모두 1시간 안에 결과를 냈다"}>{timing.over.length ? `1시간 넘김 ${timing.over.length}건` : `맡긴 일 ${timing.measured}건 · 1시간 안`}</span> : null}</header>
           <ProjectCycleFlow stages={workspace?.stages ?? []} review={reviewOutcome} steps={cycleSteps} selected={flowSelected} onSelect={setFlowPick} />
           <CycleTaskTable key={`${project}:${flowSelected}`} project={project} step={flowSelected} steps={cycleSteps[flowSelected]} action={flowAction[flowSelected]} onAction={() => openCycle(flowSelected)} />
         </section>

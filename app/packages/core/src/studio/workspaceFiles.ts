@@ -19,7 +19,7 @@ export const WORKSPACE_FILE_MAX_BYTES = 256 * 1024;
 
 const AUTO_FILES = new Set(["ATLAS.md", "ATLAS.digest.md", "FLOW.md", "inferred.json", "PROGRESS.md", "review-decisions.json"]);
 const AUTO_DIRS = ["log/index/", "log/records/", "log/summaries/"];
-const LIVE_DIRS = ["chats/", "rooms/", "log/events/", "consult/", "threads/", "test-runs/", "knowledge/"];
+const LIVE_DIRS = ["chats/", "rooms/", "log/events/", "consult/", "threads/", "test-runs/", "knowledge/", "board-assets/"];
 
 export function workspaceFileGrade(rel: string): WorkspaceFileGrade {
   if (rel.endsWith(".jsonl") || LIVE_DIRS.some((dir) => rel.startsWith(dir))) return "live";
@@ -53,7 +53,8 @@ const NOTES: Record<string, string> = {
   "ATLAS.digest.md": "스캔 요약 한 단락 — 스캔할 때마다 다시 만든다",
   "FLOW.md": "흐름 요약 — 스캔할 때마다 다시 만든다",
   "inferred.json": "스캔이 추론한 연결 — 스캔할 때마다 다시 만든다",
-  "board.yaml": "대시보드 판 — 칸 배치와 내용",
+  "board.yaml": "배치도 — 카드·메모·자료 참조·그룹·연결과 화면 위치",
+  "board-assets": "배치도 첨부 원본. 내용 해시로 참조하며 편집기에서 직접 고치지 않는다.",
   "cycle-items.json": "흐름도 세부 항목 — 에이전트가 계획을 남긴다",
   "DASHBOARD.proposed.md": "대시보드 초안 — 스킬이 쓰고 사람이 고쳐 확정한다",
   "overlay.yaml": "결정 기록 — patchbay decision add가 쓴다",

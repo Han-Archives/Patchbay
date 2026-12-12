@@ -4,6 +4,8 @@ import path from "node:path";
 import { readRoom, readRoomMeta, readTrash, registerProject, roomMemberSchema, writeRoomMeta } from "@patchbay/core";
 import { describe, expect, it, vi } from "vitest";
 import {
+  APPLY_ALLOWED,
+  APPLY_DENIED,
   attachRoomMemory,
   changedFiles,
   changeNote,
@@ -26,6 +28,13 @@ import {
   type RoomRunner,
 } from "./roomHost.js";
 import { createFlowApp } from "./server.js";
+
+it("작업 실행에서 서버 PID 확인과 정상 종료·재실행을 허용하고 기존 삭제·push 제한은 유지한다", () => {
+  for (const command of ["Bash(lsof:*)", "Bash(ps:*)", "Bash(kill -TERM:*)", "Bash(nohup node:*)", "Bash(pnpm run:*)"]) expect(APPLY_ALLOWED.split(",")).toContain(command);
+  for (const command of ["Bash(rm:*)", "Bash(git push:*)"]) expect(APPLY_DENIED.split(",")).toContain(command);
+  expect(APPLY_ALLOWED.split(",")).not.toContain("Bash(kill:*)");
+  expect(APPLY_ALLOWED.split(",")).not.toContain("Bash(pkill:*)");
+});
 
 async function setup() {
   const studioHome = fs.mkdtempSync(path.join(os.tmpdir(), "patchbay-room-"));

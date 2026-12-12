@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { registerBoardRoutes } from "./boardHost.js";
 import { registerSemanticRoutes } from "./semanticHost.js";
 import { registerRagRoutes } from "./ragHost.js";
 import { registerRequirementRoutes } from "./requirementView.js";
@@ -897,6 +898,7 @@ export function createFlowApp(options: FlowAppOptions): FlowApp {
     return c.json(result.body);
   });
 
+  registerBoardRoutes(app, options.studioHome);
   app.get("/api/board", async (c) => {
     const result = await loadBoardView(options.studioHome, c.req.query("alias"));
     if (!result.ok) {
